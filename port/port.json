@@ -1,0 +1,27 @@
+{
+    "version": 2,
+    "name": "gtalcs.zip",
+    "items": [
+        "Grand Theft Auto Liberty City Stories.sh",
+        "gtalcs"
+    ],
+    "items_opt": null,
+    "attr": {
+        "title": "Grand Theft Auto: Liberty City Stories",
+        "porter": [
+            "Polarrrris"
+        ],
+        "desc": "Liberty City, 1998. Toni Cipriani is back in town after lying low for years, and the Leone family has work for him. A prequel to Grand Theft Auto III, played on reLCS, the reverse-engineered source of the game.",
+        "inst": "Convert your own copy of the PS2 game (USA, SLUS-21423) with the reLCS Asset Converter and copy its output to roms/ports/gtalcs.\n\nOn devices with a Vulkan driver the game runs with a Vulkan renderer; otherwise it falls back to OpenGL ES.",
+        "genres": [
+            "action"
+        ],
+        "image": null,
+        "rtr": false,
+        "runtime": null,
+        "reqs": [],
+        "arch": [
+            "aarch64"
+        ]
+    }
+}

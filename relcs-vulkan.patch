@@ -1,0 +1,3838 @@
+From 24f471910a727ccd6002ff5becffd859a560610a Mon Sep 17 00:00:00 2001
+From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 22:23:29 +0800
+Subject: [PATCH 01/11] Linux: build the PC (GLFW/GL3) target again
+
+- premake: leave librw's PS3 backend out of non-PS3 builds
+- printHash.sh executable
+- USERTRACK, ScriptDebug's includes, Renderer's PS3 inspector and
+  Visbility enum: only the PS3 parts behind __PS3__
+- OAL: no final-mission music stream (the 3DS port's addition)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .gitignore                      |  3 ++-
+ premake5.lua                    |  1 +
+ printHash.sh                    |  0
+ src/audio/FinalMissionMusic.cpp |  2 +-
+ src/audio/audio_enums.h         |  2 --
+ src/audio/sampman.h             |  9 +--------
+ src/control/ScriptDebug.cpp     |  2 +-
+ src/renderer/Renderer.cpp       | 19 +++++++++++++++++++
+ 8 files changed, 25 insertions(+), 13 deletions(-)
+ mode change 100644 => 100755 printHash.sh
+
+diff --git a/.gitignore b/.gitignore
+index c4fbdf76..374ee011 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -366,4 +366,5 @@ src/extras/GitSHA1.cpp
+ !assets/**
+ assets/*.exe
+ assets/*.pdb
+-assets/reLCS.ini
+\ No newline at end of file
++assets/reLCS.ini
++assets/
+diff --git a/premake5.lua b/premake5.lua
+index 31234835..334173ad 100644
+--- a/premake5.lua
++++ b/premake5.lua
+@@ -209,6 +209,7 @@ project "librw"
+ 	files { path.join(Librw, "src/*.*") }
+ 	files { path.join(Librw, "src/*/*.*") }
+ 	files { path.join(Librw, "src/gl/*/*.*") }
++	removefiles { path.join(Librw, "src/ps3/**") }
+ 
+ 	filter { "platforms:*x86*" }
+ 		architecture "x86"
+diff --git a/printHash.sh b/printHash.sh
+old mode 100644
+new mode 100755
+diff --git a/src/audio/FinalMissionMusic.cpp b/src/audio/FinalMissionMusic.cpp
+index bd11a3bd..49dfe8fc 100644
+--- a/src/audio/FinalMissionMusic.cpp
++++ b/src/audio/FinalMissionMusic.cpp
+@@ -25,7 +25,7 @@ namespace FinalMissionMusic
+ // the boat checkpoint) runs all the same.
+ int8 Enabled = 0;
+ #else
+-int8 Enabled = 1;
++int8 Enabled = 0;	// PC build: no OAL stream for it (3DS-only addition)
+ #endif
+ namespace
+ {
+diff --git a/src/audio/audio_enums.h b/src/audio/audio_enums.h
+index 9aadee0f..268f4af0 100644
+--- a/src/audio/audio_enums.h
++++ b/src/audio/audio_enums.h
+@@ -12,9 +12,7 @@ enum eRadioStation
+ 	EMOTION,
+ 	WAVE,
+ 	LCFR,
+-#ifdef __PS3__
+ 	USERTRACK = LCFR,	// VC's name for slot 9, still used by the PS3 frontend code
+-#endif
+ 	NUM_RADIOS = 11,
+ 	POLICE_RADIO = 11,
+ 	RADIO_OFF = 10,
+diff --git a/src/audio/sampman.h b/src/audio/sampman.h
+index 0dd97d15..438f28bb 100644
+--- a/src/audio/sampman.h
++++ b/src/audio/sampman.h
+@@ -256,7 +256,7 @@ public:
+ 	int32 GetStreamedFileLength                                                (uint8 nStream = 0);
+ 	bool8 IsStreamPlaying                                                      (uint8 nStream = 0);
+ 	void  SetStreamedFileLoopFlag                             (bool8 nLoopFlag, uint8 nStream = 0);
+-#ifdef AUDIO_PS3
++#if defined(AUDIO_PS3) || defined(AUDIO_OAL)
+ 	// the 3DS port's final-mission music (FinalMissionMusic.cpp): not on PS3,
+ 	// these say so (the finale's game fixes there still run)
+ 	bool8 StartMissionMusicStream(const char *path, bool8 loop) { return FALSE; }
+@@ -265,13 +265,6 @@ public:
+ 	void  SetMissionMusicStreamVolume(uint8 volume) {}
+ 	bool8 IsMissionMusicStreamPlaying(void) { return FALSE; }
+ 	bool8 HasMissionMusicStreamFinished(void) { return TRUE; }
+-#elif defined(AUDIO_OAL)
+-	bool8 StartMissionMusicStream(const char *path, bool8 loop);
+-	void  StopMissionMusicStream(void);
+-	void  PauseMissionMusicStream(bool8 pause);
+-	void  SetMissionMusicStreamVolume(uint8 volume);
+-	bool8 IsMissionMusicStreamPlaying(void);
+-	bool8 HasMissionMusicStreamFinished(void);
+ #endif
+ #if defined(AUDIO_OAL) || defined(AUDIO_PS3)
+ 	void  Service(void);
+diff --git a/src/control/ScriptDebug.cpp b/src/control/ScriptDebug.cpp
+index 8133a1fe..467a3390 100644
+--- a/src/control/ScriptDebug.cpp
++++ b/src/control/ScriptDebug.cpp
+@@ -1957,13 +1957,13 @@ void CRunningScript::LogAfterProcessingCommand(int32 command)
+ #endif // USE_ADVANCED_SCRIPT_DEBUG_OUTPUT
+ 
+ #ifdef MISSION_SWITCHER
+-#ifdef __PS3__
+ #include "World.h"
+ #include "PlayerInfo.h"
+ #include "Remote.h"
+ #include "Pad.h"
+ #include "Camera.h"
+ #include "CutsceneMgr.h"
++#ifdef __PS3__
+ #include "ps3_platform.h"
+ #endif
+ 
+diff --git a/src/renderer/Renderer.cpp b/src/renderer/Renderer.cpp
+index 867a104a..a0fd28cc 100644
+--- a/src/renderer/Renderer.cpp
++++ b/src/renderer/Renderer.cpp
+@@ -37,9 +37,13 @@
+ #include "Pools.h"	// patch 91: NewShad* tracker
+ #include "Hud.h"	// patch 93: the decal test mode on screen
+ #include "Font.h"	// AsciiToUnicode
++#ifdef __PS3__
+ #include "ps3_glfw.h"	// GLFW_GAMEPAD_BUTTON_* (PS3_PadButtons)
++#endif
+ #include "Pad.h"
++#ifdef __PS3__
+ #include "src/ps3/rwps3.h"	// patch 93: rw::ps3::decalMode, decalStats
++#endif
+ #ifdef __PS3__
+ #include <stdlib.h>	// qsort, bsearch (patch 28)
+ #ifdef __PS3__
+@@ -219,6 +223,16 @@ CEntity *PS3_renderEntity;
+ #define PS3_RENDER_ENTITY(tag, e)
+ #endif
+ 
++#ifndef __PS3__
++static inline void PS3_Logf(const char *, ...) {}
++enum Visbility
++{
++	VIS_INVISIBLE,
++	VIS_VISIBLE,
++	VIS_OFFSCREEN,
++	VIS_STREAMME
++};
++#endif
+ #ifdef __PS3__
+ // ---- patch 28: LCS's LOD buildings (pop-in) -------------------------------------
+ //
+@@ -2984,6 +2998,7 @@ CRenderer::RenderCollisionLines(void)
+ #include "CutsceneMgr.h"
+ #include "Game.h"
+ #include "TimeModelInfo.h"
++#ifdef __PS3__
+ static int ps3InspState;	// 0 off, 2 this frame is recorded
+ static uint32 ps3InspPrev;
+ struct PS3InspRec { CEntity *e; int16 vis; int16 line; };
+@@ -3275,6 +3290,10 @@ PS3_InspFrame(void)
+ }
+ 
+ 
++#else
++static inline int32 PS3_InspVis(CEntity *, int32 v, int) { return v; }
++#endif
++
+ int32
+ CRenderer::SetupEntityVisibility(CEntity *ent)
+ {
+-- 
+2.56.1
+
+
+From 9b954be52673d1593e49ccde3a3b6b1fcb226102 Mon Sep 17 00:00:00 2001
+From: Nosro <nosro@tutanota.com>
+Date: Tue, 10 Oct 2023 21:52:22 +0200
+Subject: [PATCH 02/11] Added SDL2 input handlers
+
+(cherry picked from commit 460a4876208bfeb328fedb149555901a4704c575)
+---
+ src/core/ControllerConfig.cpp |   40 +
+ src/core/ControllerConfig.h   |    9 +-
+ src/core/Frontend.cpp         |   11 +
+ src/core/Pad.cpp              |   19 +
+ src/skel/crossplatform.h      |   11 +
+ src/skel/sdl2/sdl2.cpp        | 1948 +++++++++++++++++++++++++++++++++
+ 6 files changed, 2033 insertions(+), 5 deletions(-)
+ create mode 100644 src/skel/sdl2/sdl2.cpp
+
+diff --git a/src/core/ControllerConfig.cpp b/src/core/ControllerConfig.cpp
+index 084a773e..d0c730db 100644
+--- a/src/core/ControllerConfig.cpp
++++ b/src/core/ControllerConfig.cpp
+@@ -49,6 +49,41 @@ void CControllerConfigManager::MakeControllerActionsBlank()
+ #ifdef RE3_GLFW_INPUT
+ int MapIdToButtonId(int mapId) {
+ 	switch (mapId) {
++#ifdef LIBRW_SDL2
++		case SDL_CONTROLLER_BUTTON_A: // Cross
++			return 2;
++		case SDL_CONTROLLER_BUTTON_B: // Circle
++			return 1;
++		case SDL_CONTROLLER_BUTTON_X: // Square
++			return 3;
++		case SDL_CONTROLLER_BUTTON_Y: // Triangle
++			return 4;
++		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
++			return 7;
++		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
++			return 8;
++		case SDL_CONTROLLER_BUTTON_BACK:
++			return 9;
++		case SDL_CONTROLLER_BUTTON_START:
++			return 12;
++		case SDL_CONTROLLER_BUTTON_LEFTSTICK:
++			return 10;
++		case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
++			return 11;
++		case SDL_CONTROLLER_BUTTON_DPAD_UP:
++			return 13;
++		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
++			return 14;
++		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
++			return 15;
++		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
++			return 16;
++		// SDL sends those as axes, so I added them here manually.
++		case 15: // Left trigger
++			return 5;
++		case 16: // Right trigger
++			return 6;
++#else
+ 		case GLFW_GAMEPAD_BUTTON_A: // Cross
+ 			return 2;
+ 		case GLFW_GAMEPAD_BUTTON_B: // Circle
+@@ -82,6 +117,7 @@ int MapIdToButtonId(int mapId) {
+ 			return 5;
+ 		case 16: // Right trigger
+ 			return 6;
++#endif
+ 		default:
+ 			return 0;
+ 	}
+@@ -2866,7 +2902,11 @@ void CControllerConfigManager::UpdateJoyButtonState(int32 padnumber)
+ #elif defined RE3_GLFW_INPUT
+ 	if (m_NewState.isGamepad) {
+ 		for (int32 i = 0; i < MAX_BUTTONS; i++) {
++#ifdef LIBRW_SDL2
++			if (i == SDL_CONTROLLER_BUTTON_GUIDE)
++#else
+ 			if (i == GLFW_GAMEPAD_BUTTON_GUIDE)
++#endif
+ 				continue;
+ 
+ 			m_aButtonStates[MapIdToButtonId(i)-1] = m_NewState.mappedButtons[i];
+diff --git a/src/core/ControllerConfig.h b/src/core/ControllerConfig.h
+index 9f813beb..0cec4e87 100644
+--- a/src/core/ControllerConfig.h
++++ b/src/core/ControllerConfig.h
+@@ -101,7 +101,7 @@ class CMouseControllerState;
+ class CControllerState;
+ 
+ 
+-#define JOY_BUTTONS 16
++#define JOY_BUTTONS 32
+ #define MAX_BUTTONS (JOY_BUTTONS+1)
+ 
+ #define ACTIONNAME_LENGTH 40
+@@ -111,8 +111,8 @@ struct GlfwJoyState {
+ 	int8 id;
+ 	bool isGamepad;
+ 	uint8 numButtons;
+-	uint8* buttons;
+-	bool mappedButtons[17];
++	uint8 buttons[MAX_BUTTONS];
++	bool mappedButtons[MAX_BUTTONS];
+ };
+ #endif
+ 
+@@ -136,8 +136,7 @@ public:
+ 	GlfwJoyState           m_OldState;
+ 	GlfwJoyState           m_NewState;
+ #else
+-	DIJOYSTATE2           m_OldState;
+-	DIJOYSTATE2           m_NewState;
++	DIJOYSTATE2           m_OldState, m_NewState;
+ #endif
+ 	wchar                 m_aActionNames[MAX_CONTROLLERACTIONS][ACTIONNAME_LENGTH];
+ 	bool                  m_aButtonStates[MAX_BUTTONS];
+diff --git a/src/core/Frontend.cpp b/src/core/Frontend.cpp
+index da74a101..f8e7f813 100644
+--- a/src/core/Frontend.cpp
++++ b/src/core/Frontend.cpp
+@@ -671,7 +671,11 @@ CMenuManager::CentreMousePointer()
+ 		ClientToScreen(PSGLOBAL(window), &Point);
+ 		SetCursorPos(Point.x, Point.y);
+ #elif defined RE3_GLFW_INPUT
++#ifdef LIBRW_SDL2
++		SDL_WarpMouseInWindow(PSGLOBAL(window), SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2);
++#else
+ 		glfwSetCursorPos(PSGLOBAL(window), SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2);
++#endif
+ #endif
+ 
+ 		PSGLOBAL(lastMousePos.x) = SCREEN_WIDTH / 2;
+@@ -5086,6 +5090,13 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
+ 						PSGLOBAL(joy1)->GetCapabilities(&devCaps);
+ 						ControlsManager.InitDefaultControlConfigJoyPad(devCaps.dwButtons);
+ 					}
++#elif defined(LIBRW_SDL2)		// TODO SDL2 the part below seems unnecessary SDL2 (at least on Linux), remove in the future
++						/*if (PSGLOBAL(joy1id) != -1 && SDL_IsGameController(PSGLOBAL(joy1id))) {
++							SDL_Joystick* joy1 = SDL_JoystickOpen(PSGLOBAL(joy1id));
++							int count = SDL_JoystickNumButtons(joy1);
++							SDL_JoystickClose(joy1);
++							ControlsManager.InitDefaultControlConfigJoyPad(count);
++						}*/
+ #else
+ 					if (PSGLOBAL(joy1id) != -1 && glfwJoystickPresent(PSGLOBAL(joy1id))) {
+ 						int count;
+diff --git a/src/core/Pad.cpp b/src/core/Pad.cpp
+index 1b3b765e..9801226e 100644
+--- a/src/core/Pad.cpp
++++ b/src/core/Pad.cpp
+@@ -879,8 +879,13 @@ CMouseControllerState CMousePointerStateHelper::GetMouseSetUp()
+ 	}
+ #else
+ 	// It seems there is no way to get number of buttons on mouse, so assign all buttons if we have mouse.
++#ifdef LIBRW_SDL2
++	int xpos = 1, ypos;
++	SDL_GetMouseState(&xpos, &ypos);
++#else
+ 	double xpos = 1.0f, ypos;
+ 	glfwGetCursorPos(PSGLOBAL(window), &xpos, &ypos);
++#endif
+ 
+ 	if (xpos != 0.f) {
+ 		state.MMB = true;
+@@ -939,8 +944,14 @@ void CPad::UpdateMouse()
+ #else
+ 	if ( IsForegroundApp() && PSGLOBAL(cursorIsInWindow) )
+ 	{
++#ifdef LIBRW_SDL2
++		int xpos = 1, ypos;
++		int mouseState = SDL_GetMouseState(&xpos, &ypos);
++#else
+ 		double xpos = 1.0f, ypos;
+ 		glfwGetCursorPos(PSGLOBAL(window), &xpos, &ypos);
++#endif
++
+ 		if (xpos == 0.f)
+ 			return;
+ 
+@@ -959,11 +970,19 @@ void CPad::UpdateMouse()
+ 
+ 		PCTempMouseControllerState.x = (float)(signX * (xpos - PSGLOBAL(lastMousePos.x)));
+ 		PCTempMouseControllerState.y = (float)(signy * (ypos - PSGLOBAL(lastMousePos.y)));
++#ifdef LIBRW_SDL2
++		PCTempMouseControllerState.LMB = !!(mouseState & SDL_BUTTON(1));
++		PCTempMouseControllerState.RMB = !!(mouseState & SDL_BUTTON(3));
++		PCTempMouseControllerState.MMB = !!(mouseState & SDL_BUTTON(2));
++		PCTempMouseControllerState.MXB1 = !!(mouseState & SDL_BUTTON(4));
++		PCTempMouseControllerState.MXB2 = !!(mouseState & SDL_BUTTON(5));
++#else
+ 		PCTempMouseControllerState.LMB = glfwGetMouseButton(PSGLOBAL(window), GLFW_MOUSE_BUTTON_LEFT);
+ 		PCTempMouseControllerState.RMB = glfwGetMouseButton(PSGLOBAL(window), GLFW_MOUSE_BUTTON_RIGHT);
+ 		PCTempMouseControllerState.MMB = glfwGetMouseButton(PSGLOBAL(window), GLFW_MOUSE_BUTTON_MIDDLE);
+ 		PCTempMouseControllerState.MXB1 = glfwGetMouseButton(PSGLOBAL(window), GLFW_MOUSE_BUTTON_4);
+ 		PCTempMouseControllerState.MXB2 = glfwGetMouseButton(PSGLOBAL(window), GLFW_MOUSE_BUTTON_5);
++#endif
+ 
+ 		if (PSGLOBAL(mouseWheel) > 0)
+ 			PCTempMouseControllerState.WHEELUP = 1;
+diff --git a/src/skel/crossplatform.h b/src/skel/crossplatform.h
+index a1f3bbdc..bd23e9bc 100644
+--- a/src/skel/crossplatform.h
++++ b/src/skel/crossplatform.h
+@@ -1,6 +1,11 @@
+ #pragma once
+ #include <time.h>
+ #include <limits.h>
++#ifdef LIBRW_SDL2
++#include <SDL.h>
++#elif defined RW_GL3
++#include <GLFW/glfw3.h>
++#endif
+ 
+ // This is the common include for platform/renderer specific skeletons(glfw.cpp, win.cpp etc.) and using cross platform things (like Windows directories wrapper, platform specific global arrays etc.) 
+ // Functions that's different on glfw and win but have same signature, should be located on platform.h.
+@@ -64,7 +69,11 @@ int _caserename(const char *old_filename, const char *new_filename);
+ #ifdef RE3_GLFW_INPUT
+ typedef struct
+ {
++#ifdef LIBRW_SDL2
++	SDL_Window* window;
++#else
+     GLFWwindow* window;
++#endif
+     RwBool		fullScreen;
+     RwV2d		lastMousePos;
+     double      mouseWheel; // glfw doesn't cache it
+@@ -177,6 +186,7 @@ void GetDateFormat(int, int, SYSTEMTIME*, int, char*, int);
+ 
+ #ifdef __SWITCH__
+ 
++#ifndef LIBRW_SDL2
+ // tweak glfw values for switch to match expected pc bindings
+ #ifdef GLFW_GAMEPAD_BUTTON_A
+     #undef GLFW_GAMEPAD_BUTTON_A
+@@ -197,5 +207,6 @@ void GetDateFormat(int, int, SYSTEMTIME*, int, char*, int);
+     #undef GLFW_GAMEPAD_BUTTON_Y
+ #endif
+ #define GLFW_GAMEPAD_BUTTON_Y 2
++#endif
+ 
+ #endif
+diff --git a/src/skel/sdl2/sdl2.cpp b/src/skel/sdl2/sdl2.cpp
+new file mode 100644
+index 00000000..488f40f3
+--- /dev/null
++++ b/src/skel/sdl2/sdl2.cpp
+@@ -0,0 +1,1948 @@
++#if defined RW_GL3 && defined LIBRW_SDL2
++
++long _dwOperatingSystemVersion;
++#include <sys/sysinfo.h>
++#include <errno.h>
++#include <locale.h>
++#include <signal.h>
++#include <stddef.h>
++#include <stdio.h>
++#include <unordered_map>
++
++#include "common.h"
++#include "rwcore.h"
++#include "skeleton.h"
++#include "platform.h"
++#include "crossplatform.h"
++
++#include "main.h"
++#include "FileMgr.h"
++#include "Text.h"
++#include "Pad.h"
++#include "Timer.h"
++#include "DMAudio.h"
++#include "ControllerConfig.h"
++#include "Frontend.h"
++#include "Game.h"
++#include "PCSave.h"
++#include "MemoryCard.h"
++#include "Sprite2d.h"
++#include "AnimViewer.h"
++#include "Font.h"
++#include "MemoryMgr.h"
++
++#define MAX_SUBSYSTEMS		(16)
++
++rw::EngineOpenParams openParams;
++
++static RwBool		  ForegroundApp = TRUE;
++static RwBool		  WindowIconified = FALSE;
++static RwBool		  WindowFocused = TRUE;
++
++static RwBool		  RwInitialised = FALSE;
++
++static RwSubSystemInfo GsubSysInfo[MAX_SUBSYSTEMS];
++static RwInt32		GnumSubSystems = 0;
++static RwInt32		GcurSel = 0, GcurSelVM = 0;
++
++static RwBool useDefault;
++
++// What is that for anyway?
++#ifndef IMPROVED_VIDEOMODE
++static RwBool defaultFullscreenRes = TRUE;
++#else
++static RwBool defaultFullscreenRes = FALSE;
++static RwInt32 bestWndMode = -1;
++#endif
++
++static psGlobalType PsGlobal;
++
++static SDL_GameController* gamepad1 = nullptr;
++static SDL_GameController* gamepad2 = nullptr;
++
++
++#define PSGLOBAL(var) (((psGlobalType *)(RsGlobal.ps))->var)
++
++size_t _dwMemAvailPhys;
++RwUInt32 gGameState;
++
++#ifdef DETECT_JOYSTICK_MENU
++char gSelectedJoystickName[128] = "";
++#endif
++
++/*
++ *****************************************************************************
++ */
++void _psCreateFolder(const char *path)
++{
++	struct stat info;
++	char fullpath[PATH_MAX];
++	realpath(path, fullpath);
++
++	if (lstat(fullpath, &info) != 0) {
++		if (errno == ENOENT || (errno != EACCES && !S_ISDIR(info.st_mode))) {
++			mkdir(fullpath, 0755);
++		}
++	}
++}
++
++/*
++ *****************************************************************************
++ */
++const char *_psGetUserFilesFolder()
++{
++	static char szUserFiles[256];
++	strcpy(szUserFiles, "userfiles");
++	_psCreateFolder(szUserFiles);
++	return szUserFiles;
++}
++
++/*
++ *****************************************************************************
++ */
++RwBool
++psCameraBeginUpdate(RwCamera *camera)
++{
++	if ( !RwCameraBeginUpdate(Scene.camera) )
++	{
++		ForegroundApp = FALSE;
++		RsEventHandler(rsACTIVATE, (void *)FALSE);
++		return FALSE;
++	}
++
++	return TRUE;
++}
++
++/*
++ *****************************************************************************
++ */
++void
++psCameraShowRaster(RwCamera *camera)
++{
++#ifdef LEGACY_MENU_OPTIONS
++	if (FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive)
++#else
++	if (FrontEndMenuManager.m_PrefsFrameLimiter || FrontEndMenuManager.m_bMenuActive)
++#endif
++		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPWAITVSYNC);
++	else
++		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPDONTWAIT);
++
++	return;
++}
++
++/*
++ *****************************************************************************
++ */
++RwImage *
++psGrabScreen(RwCamera *pCamera)
++{
++#ifndef LIBRW
++	RwRaster *pRaster = RwCameraGetRaster(pCamera);
++	if (RwImage *pImage = RwImageCreate(pRaster->width, pRaster->height, 32)) {
++		RwImageAllocatePixels(pImage);
++		RwImageSetFromRaster(pImage, pRaster);
++		return pImage;
++	}
++#else
++	rw::Image *image = RwCameraGetRaster(pCamera)->toImage();
++	image->removeMask();
++	if(image)
++		return image;
++#endif
++	return nil;
++}
++
++/*
++ *****************************************************************************
++ */
++double
++psTimer(void)
++{
++	struct timespec start;
++#if defined(CLOCK_MONOTONIC_RAW)
++	clock_gettime(CLOCK_MONOTONIC_RAW, &start);
++#elif defined(CLOCK_MONOTONIC_FAST)
++	clock_gettime(CLOCK_MONOTONIC_FAST, &start);
++#else
++	clock_gettime(CLOCK_MONOTONIC, &start);
++#endif
++	return start.tv_sec * 1000.0 + start.tv_nsec/1000000.0;
++}
++
++/*
++ *****************************************************************************
++ */
++void
++psMouseSetPos(RwV2d *pos)
++{
++	SDL_WarpMouseInWindow(PSGLOBAL(window), pos->x, pos->y);
++	PSGLOBAL(lastMousePos.x) = (RwInt32)pos->x;
++	PSGLOBAL(lastMousePos.y) = (RwInt32)pos->y;
++}
++
++/*
++ *****************************************************************************
++ */
++RwMemoryFunctions*
++psGetMemoryFunctions(void)
++{
++#ifdef USE_CUSTOM_ALLOCATOR
++	return &memFuncs;
++#else
++	return nil;
++#endif
++}
++
++/*
++ *****************************************************************************
++ */
++RwBool
++psInstallFileSystem(void)
++{
++	return (TRUE);
++}
++
++/*
++ *****************************************************************************
++ */
++RwBool
++psNativeTextureSupport(void)
++{
++	return true;
++}
++
++/*
++ *****************************************************************************
++ */
++#ifdef UNDER_CE
++#define CMDSTR	LPWSTR
++#else
++#define CMDSTR	LPSTR
++#endif
++
++/*
++ *****************************************************************************
++ */
++
++static void _psInitializeVibration() {}
++static void _psHandleVibration() {}
++
++/*
++ *****************************************************************************
++ */
++RwBool
++psInitialize(void)
++{
++	PsGlobal.lastMousePos.x = PsGlobal.lastMousePos.y = 0.0f;
++
++	RsGlobal.ps = &PsGlobal;
++
++	PsGlobal.fullScreen = FALSE;
++	PsGlobal.cursorIsInWindow = FALSE;
++	WindowFocused = TRUE;
++	WindowIconified = FALSE;
++
++	PsGlobal.joy1id	= -1;
++	PsGlobal.joy2id	= -1;
++
++	CFileMgr::Initialise();
++
++#ifdef PS2_MENU
++	CPad::Initialise();
++	CPad::GetPad(0)->Mode = 0;
++
++	CGame::frenchGame = false;
++	CGame::germanGame = false;
++	CGame::nastyGame = true;
++	CMenuManager::m_PrefsAllowNastyGame = true;
++
++	// Mandatory for Linux(Unix? Posix?) to set lang. to environment lang.
++	setlocale(LC_ALL, "");
++
++	char *systemLang, *keyboardLang;
++
++	systemLang = setlocale (LC_ALL, NULL);
++	keyboardLang = setlocale (LC_CTYPE, NULL);
++
++	short lang;
++	lang = !strncmp(systemLang, "fr_",3) ? LANG_FRENCH :
++					!strncmp(systemLang, "de_",3) ? LANG_GERMAN :
++					!strncmp(systemLang, "en_",3) ? LANG_ENGLISH :
++					!strncmp(systemLang, "it_",3) ? LANG_ITALIAN :
++					!strncmp(systemLang, "es_",3) ? LANG_SPANISH :
++					LANG_OTHER;
++
++	if ( lang  == LANG_ITALIAN )
++		CMenuManager::m_PrefsLanguage = CMenuManager::LANGUAGE_ITALIAN;
++	else if ( lang  == LANG_SPANISH )
++		CMenuManager::m_PrefsLanguage = CMenuManager::LANGUAGE_SPANISH;
++	else if ( lang  == LANG_GERMAN )
++	{
++		CGame::germanGame = true;
++		CGame::nastyGame = false;
++		CMenuManager::m_PrefsAllowNastyGame = false;
++		CMenuManager::m_PrefsLanguage = CMenuManager::LANGUAGE_GERMAN;
++	}
++	else if ( lang  == LANG_FRENCH )
++	{
++		CGame::frenchGame = true;
++		CGame::nastyGame = false;
++		CMenuManager::m_PrefsAllowNastyGame = false;
++		CMenuManager::m_PrefsLanguage = CMenuManager::LANGUAGE_FRENCH;
++	}
++	else
++		CMenuManager::m_PrefsLanguage = CMenuManager::LANGUAGE_AMERICAN;
++
++	FrontEndMenuManager.InitialiseMenuContentsAfterLoadingGame();
++
++	TheMemoryCard.Init();
++#else
++	C_PcSave::SetSaveDirectory(_psGetUserFilesFolder());
++
++	InitialiseLanguage();
++
++#endif
++
++	_psInitializeVibration();
++
++	gGameState = GS_START_UP;
++	TRACE("gGameState = GS_START_UP");
++	_dwOperatingSystemVersion = OS_WINXP; // To fool other classes
++
++#ifndef PS2_MENU
++	FrontEndMenuManager.LoadSettings();
++#endif
++
++#ifndef __APPLE__
++  	struct sysinfo systemInfo;
++ 	sysinfo(&systemInfo);
++ 	_dwMemAvailPhys = systemInfo.freeram;
++ 	debug("Physical memory size %u\n", systemInfo.totalram);
++ 	debug("Available physical memory %u\n", systemInfo.freeram);
++#else
++	uint64_t size = 0;
++	uint64_t page_size = 0;
++	size_t uint64_len = sizeof(uint64_t);
++	size_t ull_len = sizeof(unsigned long long);
++	sysctl((int[]){CTL_HW, HW_PAGESIZE}, 2, &page_size, &ull_len, NULL, 0);
++	sysctl((int[]){CTL_HW, HW_MEMSIZE}, 2, &size, &uint64_len, NULL, 0);
++	vm_statistics_data_t vm_stat;
++	mach_msg_type_number_t count = HOST_VM_INFO_COUNT;
++	host_statistics(mach_host_self(), HOST_VM_INFO, (host_info_t)&vm_stat, &count);
++	_dwMemAvailPhys = (uint64_t)(vm_stat.free_count * page_size);
++	debug("Physical memory size %llu\n", _dwMemAvailPhys);
++	debug("Available physical memory %llu\n", size);
++#endif
++
++	TheText.Unload();
++
++	return TRUE;
++}
++
++
++/*
++ *****************************************************************************
++ */
++void
++psTerminate(void)
++{
++	return;
++}
++
++/*
++ *****************************************************************************
++ */
++static RwChar **_VMList;
++
++RwInt32 _psGetNumVideModes()
++{
++	return RwEngineGetNumVideoModes();
++}
++
++/*
++ *****************************************************************************
++ */
++RwBool _psFreeVideoModeList()
++{
++	RwInt32 numModes;
++	RwInt32 i;
++
++	numModes = _psGetNumVideModes();
++
++	if ( _VMList == nil )
++		return TRUE;
++
++	for ( i = 0; i < numModes; i++ )
++	{
++		RwFree(_VMList[i]);
++	}
++
++	RwFree(_VMList);
++
++	_VMList = nil;
++
++	return TRUE;
++}
++
++/*
++ *****************************************************************************
++ */
++RwChar **_psGetVideoModeList()
++{
++	RwInt32 numModes;
++	RwInt32 i;
++
++	if ( _VMList != nil )
++	{
++		return _VMList;
++	}
++
++	numModes = RwEngineGetNumVideoModes();
++
++	_VMList = (RwChar **)RwCalloc(numModes, sizeof(RwChar*));
++
++	for ( i = 0; i < numModes; i++	)
++	{
++		RwVideoMode			vm;
++
++		RwEngineGetVideoModeInfo(&vm, i);
++
++		if ( vm.flags & rwVIDEOMODEEXCLUSIVE )
++		{
++			_VMList[i] = (RwChar*)RwCalloc(100, sizeof(RwChar));
++			rwsprintf(_VMList[i],"%d X %d X %d", vm.width, vm.height, vm.depth);
++		}
++		else
++			_VMList[i] = nil;
++	}
++
++	return _VMList;
++}
++
++/*
++ *****************************************************************************
++ */
++void _psSelectScreenVM(RwInt32 videoMode)
++{
++	RwTexDictionarySetCurrent( nil );
++
++	FrontEndMenuManager.UnloadTextures();
++
++	if (!_psSetVideoMode(RwEngineGetCurrentSubSystem(), videoMode))
++	{
++		RsGlobal.quit = TRUE;
++		printf("ERROR: Failed to select new screen resolution\n");
++	}
++	else
++		FrontEndMenuManager.LoadAllTextures();
++}
++
++/*
++ *****************************************************************************
++ */
++
++RwBool IsForegroundApp()
++{
++	return !!ForegroundApp;
++}
++/*
++ *****************************************************************************
++ */
++RwBool
++psSelectDevice()
++{
++	RwVideoMode			vm;
++	RwInt32				subSysNum;
++	RwInt32				AutoRenderer = 0;
++
++	RwBool modeFound = FALSE;
++
++	if (!useDefault)
++	{
++		GnumSubSystems = RwEngineGetNumSubSystems();
++		if (!GnumSubSystems)
++		{
++			return FALSE;
++		}
++
++		/* Just to be sure ... */
++		GnumSubSystems = (GnumSubSystems > MAX_SUBSYSTEMS) ? MAX_SUBSYSTEMS : GnumSubSystems;
++
++		/* Get the names of all the sub systems */
++		for (subSysNum = 0; subSysNum < GnumSubSystems; subSysNum++)
++		{
++			RwEngineGetSubSystemInfo(&GsubSysInfo[subSysNum], subSysNum);
++		}
++
++		/* Get the default selection */
++		GcurSel = RwEngineGetCurrentSubSystem();
++#ifdef IMPROVED_VIDEOMODE
++		if (FrontEndMenuManager.m_nPrefsSubsystem < GnumSubSystems)
++			GcurSel = FrontEndMenuManager.m_nPrefsSubsystem;
++#endif
++	}
++
++	/* Set the driver to use the correct sub system */
++	if (!RwEngineSetSubSystem(GcurSel))
++	{
++		return FALSE;
++	}
++
++#ifdef IMPROVED_VIDEOMODE
++	FrontEndMenuManager.m_nPrefsSubsystem = GcurSel;
++#endif
++
++#ifndef IMPROVED_VIDEOMODE
++	if (!useDefault)
++	{
++		if (_psGetVideoModeList()[FrontEndMenuManager.m_nDisplayVideoMode] && FrontEndMenuManager.m_nDisplayVideoMode)
++		{
++			FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode;
++			GcurSelVM = FrontEndMenuManager.m_nDisplayVideoMode;
++		}
++		else
++		{
++#ifdef DEFAULT_NATIVE_RESOLUTION
++			// get the native video mode
++			HDC hDevice = GetDC(NULL);
++			int w = GetDeviceCaps(hDevice, HORZRES);
++			int h = GetDeviceCaps(hDevice, VERTRES);
++			int d = GetDeviceCaps(hDevice, BITSPIXEL);
++#else
++			const int w = 640;
++			const int h = 480;
++			const int d = 16;
++#endif
++			while ( !modeFound && GcurSelVM < RwEngineGetNumVideoModes() )
++			{
++				RwEngineGetVideoModeInfo(&vm, GcurSelVM);
++				if ( defaultFullscreenRes	&& vm.width	 != w
++											|| vm.height != h
++											|| vm.depth	 != d
++											|| !(vm.flags & rwVIDEOMODEEXCLUSIVE) )
++					++GcurSelVM;
++				else
++					modeFound = TRUE;
++			}
++
++			if ( !modeFound )
++			{
++#ifdef DEFAULT_NATIVE_RESOLUTION
++				GcurSelVM = 1;
++#else
++				printf("WARNING: Cannot find 640x480 video mode, selecting device cancelled\n");
++				return FALSE;
++#endif
++			}
++		}
++	}
++#else
++	if (!useDefault)
++	{
++		if(FrontEndMenuManager.m_nPrefsWidth == 0 ||
++		   FrontEndMenuManager.m_nPrefsHeight == 0 ||
++		   FrontEndMenuManager.m_nPrefsDepth == 0){
++			// Defaults if nothing specified
++			SDL_DisplayMode mode;
++			// TODO how to get displayIndex for the current display?
++			SDL_GetCurrentDisplayMode(0, &mode);
++			FrontEndMenuManager.m_nPrefsWidth = mode.w;
++			FrontEndMenuManager.m_nPrefsHeight = mode.h;
++			FrontEndMenuManager.m_nPrefsDepth = 32;
++			FrontEndMenuManager.m_nPrefsWindowed = 0;
++		}
++
++		// Find the videomode that best fits what we got from the settings file
++		RwInt32 bestFsMode = -1;
++		RwInt32 bestWidth = -1;
++		RwInt32 bestHeight = -1;
++		RwInt32 bestDepth = -1;
++		for(GcurSelVM = 0; GcurSelVM < RwEngineGetNumVideoModes(); GcurSelVM++){
++			RwEngineGetVideoModeInfo(&vm, GcurSelVM);
++
++			if (!(vm.flags & rwVIDEOMODEEXCLUSIVE)){
++				bestWndMode = GcurSelVM;
++			} else {
++				// try the largest one that isn't larger than what we wanted
++				if(vm.width >= bestWidth && vm.width <= FrontEndMenuManager.m_nPrefsWidth &&
++				   vm.height >= bestHeight && vm.height <= FrontEndMenuManager.m_nPrefsHeight &&
++				   vm.depth >= bestDepth && vm.depth <= FrontEndMenuManager.m_nPrefsDepth){
++					bestWidth = vm.width;
++					bestHeight = vm.height;
++					bestDepth = vm.depth;
++					bestFsMode = GcurSelVM;
++				}
++			}
++		}
++
++		if(bestFsMode < 0){
++			printf("WARNING: Cannot find desired video mode, selecting device cancelled\n");
++			return FALSE;
++		}
++		GcurSelVM = bestFsMode;
++
++		FrontEndMenuManager.m_nDisplayVideoMode = GcurSelVM;
++		FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode;
++
++		FrontEndMenuManager.m_nSelectedScreenMode = FrontEndMenuManager.m_nPrefsWindowed;
++	}
++#endif
++
++	RwEngineGetVideoModeInfo(&vm, GcurSelVM);
++
++#ifdef IMPROVED_VIDEOMODE
++	if (FrontEndMenuManager.m_nPrefsWindowed)
++		GcurSelVM = bestWndMode;
++
++	// Now GcurSelVM is 0 but vm has sizes(and fullscreen flag) of the video mode we want, that's why we changed the rwVIDEOMODEEXCLUSIVE conditions below
++	FrontEndMenuManager.m_nPrefsWidth = vm.width;
++	FrontEndMenuManager.m_nPrefsHeight = vm.height;
++	FrontEndMenuManager.m_nPrefsDepth = vm.depth;
++#endif
++
++#ifndef PS2_MENU
++	FrontEndMenuManager.m_nCurrOption = 0;
++#endif
++
++	/* Set up the video mode and set the apps window
++	* dimensions to match */
++	if (!RwEngineSetVideoMode(GcurSelVM))
++	{
++		return FALSE;
++	}
++	/*
++	TODO
++	if (vm.flags & rwVIDEOMODEEXCLUSIVE)
++	{
++		debug("%dx%dx%d", vm.width, vm.height, vm.depth);
++
++		UINT refresh = GetBestRefreshRate(vm.width, vm.height, vm.depth);
++
++		if ( refresh != (UINT)-1 )
++		{
++			debug("refresh %d", refresh);
++			RwD3D8EngineSetRefreshRate((RwUInt32)refresh);
++		}
++	}
++	*/
++#ifndef IMPROVED_VIDEOMODE
++	if (vm.flags & rwVIDEOMODEEXCLUSIVE)
++	{
++		RsGlobal.maximumWidth = vm.width;
++		RsGlobal.maximumHeight = vm.height;
++		RsGlobal.width = vm.width;
++		RsGlobal.height = vm.height;
++
++		PSGLOBAL(fullScreen) = TRUE;
++	}
++#else
++		RsGlobal.maximumWidth = FrontEndMenuManager.m_nPrefsWidth;
++		RsGlobal.maximumHeight = FrontEndMenuManager.m_nPrefsHeight;
++		RsGlobal.width = FrontEndMenuManager.m_nPrefsWidth;
++		RsGlobal.height = FrontEndMenuManager.m_nPrefsHeight;
++
++		PSGLOBAL(fullScreen) = !FrontEndMenuManager.m_nPrefsWindowed;
++#endif
++
++#ifdef MULTISAMPLING
++	RwD3D8EngineSetMultiSamplingLevels(1 << FrontEndMenuManager.m_nPrefsMSAALevel);
++#endif
++	return TRUE;
++}
++
++bool IsThisJoystickBlacklisted(int i)
++{
++#ifndef DETECT_JOYSTICK_MENU
++	return false;
++#else
++	if (SDL_IsGameController(i))
++		return false;
++
++	const char* joyname = SDL_JoystickNameForIndex(i);
++
++	if (gSelectedJoystickName[0] != '\0'
++			&& strncmp(joyname, gSelectedJoystickName, strlen(gSelectedJoystickName)) == 0) {
++		return false;
++	}
++
++	return true;
++#endif
++}
++
++void _InputInitialiseJoys()
++{
++	PSGLOBAL(joy1id) = -1;
++	PSGLOBAL(joy2id) = -1;
++
++	// Load our gamepad mappings
++	const char* EnvControlConfig = getenv("SDL_GAMECONTROLLERCONFIG_FILE");
++
++	if (EnvControlConfig != nil) {
++		if (SDL_GameControllerAddMappingsFromFile(EnvControlConfig) <= 0) {
++			Error("Could not load custom controller mapping (SDL_GAMECONTROLLERCONFIG_FILE env variable\n)");
++		}
++	} else {
++		const char* SDL_GAMEPAD_DB_PATH = "gamecontrollerdb.txt";
++		if (SDL_GameControllerAddMappingsFromFile(SDL_GAMEPAD_DB_PATH) <= 0) {
++			printf("You don't seem to have copied %s file from re3/gamefiles "
++					"to GTA: Vice City directory. Some gamepads may not be recognized.\n",
++					SDL_GAMEPAD_DB_PATH);
++		}
++	}
++
++	// TODO SDL2 the part below seems unnecessary SDL2 (at least on Linux), remove in the future
++	/*for (int i = 0; i <= SDL_NumJoysticks(); i++) {
++		if (!IsThisJoystickBlacklisted(i)) {
++			if (PSGLOBAL(joy1id) == -1)
++				PSGLOBAL(joy1id) = i;
++			else if (PSGLOBAL(joy2id) == -1)
++				PSGLOBAL(joy2id) = i;
++			else
++				break;
++		}
++	}
++
++	if (PSGLOBAL(joy1id) != -1) {
++		SDL_Joystick* joy1 = SDL_JoystickOpen(PSGLOBAL(joy1id));
++		int count = SDL_JoystickNumButtons(joy1);
++		SDL_JoystickClose(joy1);
++#ifdef DETECT_JOYSTICK_MENU
++		strncpy(gSelectedJoystickName, SDL_JoystickNameForIndex(PSGLOBAL(joy1id)), sizeof(gSelectedJoystickName));
++#endif
++		ControlsManager.InitDefaultControlConfigJoyPad(count);
++	}*/
++}
++
++#if 0
++TODO SDL2
++-long _InputInitialiseMouse()
+++int lastCursorMode = GLFW_CURSOR_HIDDEN;
+++long _InputInitialiseMouse(bool exclusive)
++ {
++-	glfwSetInputMode(PSGLOBAL(window), GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
+++	// Disabled = keep cursor centered and hide
+++	lastCursorMode = exclusive ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_HIDDEN;
+++	glfwSetInputMode(PSGLOBAL(window), GLFW_CURSOR, lastCursorMode);
++ 	return 0;
++ }
++#endif
++
++long _InputInitialiseMouse(bool exclusive)
++{
++    // TODO SDL2 what to do about exclusive?
++	SDL_ShowCursor(SDL_DISABLE);
++	return 0;
++}
++
++void _InputShutdownMouse()
++{
++	// Not needed
++}
++
++bool _InputMouseNeedsExclusive()
++{
++#if 0
++    TODO SDL2
++	// That was the cause of infamous mouse bug on Win.
++	RwVideoMode vm;
++	RwEngineGetVideoModeInfo(&vm, GcurSelVM);
++
++	// If windowed, free the cursor on menu(where this func. is called and DISABLED-HIDDEN transition is done accordingly)
++	// If it's fullscreen, be sure that it didn't stuck on HIDDEN.
++	return !(vm.flags & rwVIDEOMODEEXCLUSIVE) || lastCursorMode == GLFW_CURSOR_HIDDEN;
++#endif
++    return false;
++}
++
++void psPostRWinit(void)
++{
++	RwVideoMode vm;
++	RwEngineGetVideoModeInfo(&vm, GcurSelVM);
++
++	_InputInitialiseJoys();
++	_InputInitialiseMouse(false);
++
++	if(!(vm.flags & rwVIDEOMODEEXCLUSIVE))
++		SDL_SetWindowSize(PSGLOBAL(window), RsGlobal.maximumWidth, RsGlobal.maximumHeight);
++
++	// Make sure all keys are released
++	CPad::GetPad(0)->Clear(true);
++	CPad::GetPad(1)->Clear(true);
++}
++
++/*
++ *****************************************************************************
++ */
++RwBool _psSetVideoMode(RwInt32 subSystem, RwInt32 videoMode)
++{
++	RwInitialised = FALSE;
++
++	RsEventHandler(rsRWTERMINATE, nil);
++
++	GcurSel = subSystem;
++	GcurSelVM = videoMode;
++
++	useDefault = TRUE;
++
++	if (RsEventHandler(rsRWINITIALIZE, &openParams) == rsEVENTERROR)
++		return FALSE;
++
++	RwInitialised = TRUE;
++	useDefault = FALSE;
++
++	RwRect r;
++
++	r.x = 0;
++	r.y = 0;
++	r.w = RsGlobal.maximumWidth;
++	r.h = RsGlobal.maximumHeight;
++
++	RsEventHandler(rsCAMERASIZE, &r);
++
++	psPostRWinit();
++
++	return TRUE;
++}
++
++
++/*
++ *****************************************************************************
++ */
++static RwChar **
++CommandLineToArgv(RwChar *cmdLine, RwInt32 *argCount)
++{
++	RwInt32 numArgs = 0;
++	RwBool inArg, inString;
++	RwInt32 i, len;
++	RwChar *res, *str, **aptr;
++
++	len = strlen(cmdLine);
++
++	/*
++	 * Count the number of arguments...
++	 */
++	inString = FALSE;
++	inArg = FALSE;
++
++	for(i=0; i<=len; i++)
++	{
++		if( cmdLine[i] == '"' )
++		{
++			inString = !inString;
++		}
++
++		if( (cmdLine[i] <= ' ' && !inString) || i == len )
++		{
++			if (inArg)
++			{
++				inArg = FALSE;
++
++				numArgs++;
++			}
++		}
++		else if( !inArg )
++		{
++			inArg = TRUE;
++		}
++	}
++
++	/*
++	 * Allocate memory for result...
++	 */
++	res = (RwChar *)malloc(sizeof(RwChar *) * numArgs + len + 1);
++	str = res + sizeof(RwChar *) * numArgs;
++	aptr = (RwChar **)res;
++
++	strcpy(str, cmdLine);
++
++	/*
++	 * Walk through cmdLine again this time setting pointer to each arg...
++	 */
++	inArg = FALSE;
++	inString = FALSE;
++
++	for(i=0; i<=len; i++)
++	{
++		if( cmdLine[i] == '"' )
++		{
++			inString = !inString;
++		}
++
++		if( (cmdLine[i] <= ' ' && !inString) || i == len )
++		{
++			if (inArg)
++			{
++				if( str[i-1] == '"' )
++				{
++					str[i-1] = '\0';
++				}
++				else
++				{
++					str[i] = '\0';
++				}
++
++				inArg = FALSE;
++			}
++		}
++		else if (!inArg && cmdLine[i] != '"')
++		{
++			inArg = TRUE;
++
++			*aptr++ = &str[i];
++		}
++	}
++
++	*argCount = numArgs;
++
++	return (RwChar **)res;
++}
++
++/*
++ *****************************************************************************
++ */
++void InitialiseLanguage()
++{
++	// Mandatory for Linux(Unix? Posix?) to set lang. to environment lang.
++	setlocale(LC_ALL, "");
++
++	char *systemLang, *keyboardLang;
++
++	systemLang = setlocale (LC_ALL, NULL);
++	keyboardLang = setlocale (LC_CTYPE, NULL);
++
++	short primUserLCID, primSystemLCID;
++	primUserLCID = primSystemLCID = !strncmp(systemLang, "fr_",3) ? LANG_FRENCH :
++					!strncmp(systemLang, "de_",3) ? LANG_GERMAN :
++					!strncmp(systemLang, "en_",3) ? LANG_ENGLISH :
++					!strncmp(systemLang, "it_",3) ? LANG_ITALIAN :
++					!strncmp(systemLang, "es_",3) ? LANG_SPANISH :
++					LANG_OTHER;
++
++	short primLayout = !strncmp(keyboardLang, "fr_",3) ? LANG_FRENCH : (!strncmp(keyboardLang, "de_",3) ? LANG_GERMAN : LANG_ENGLISH);
++
++	short subUserLCID, subSystemLCID;
++	subUserLCID = subSystemLCID = !strncmp(systemLang, "en_AU",5) ? SUBLANG_ENGLISH_AUS : SUBLANG_OTHER;
++	short subLayout = !strncmp(keyboardLang, "en_AU",5) ? SUBLANG_ENGLISH_AUS : SUBLANG_OTHER;
++
++	if (   primUserLCID	  == LANG_GERMAN
++		|| primSystemLCID == LANG_GERMAN
++		|| primLayout	  == LANG_GERMAN )
++	{
++		CGame::nastyGame = false;
++		FrontEndMenuManager.m_PrefsAllowNastyGame = false;
++		CGame::germanGame = true;
++	}
++
++	if (   primUserLCID	  == LANG_FRENCH
++		|| primSystemLCID == LANG_FRENCH
++		|| primLayout	  == LANG_FRENCH )
++	{
++		CGame::nastyGame = false;
++		FrontEndMenuManager.m_PrefsAllowNastyGame = false;
++		CGame::frenchGame = true;
++	}
++
++	if (   subUserLCID	 == SUBLANG_ENGLISH_AUS
++		|| subSystemLCID == SUBLANG_ENGLISH_AUS
++		|| subLayout	 == SUBLANG_ENGLISH_AUS )
++		CGame::noProstitutes = true;
++
++#ifdef NASTY_GAME
++	CGame::nastyGame = true;
++	FrontEndMenuManager.m_PrefsAllowNastyGame = true;
++	CGame::noProstitutes = false;
++#endif
++
++	int32 lang;
++
++	switch ( primSystemLCID )
++	{
++		case LANG_GERMAN:
++		{
++			lang = LANG_GERMAN;
++			break;
++		}
++		case LANG_FRENCH:
++		{
++			lang = LANG_FRENCH;
++			break;
++		}
++		case LANG_SPANISH:
++		{
++			lang = LANG_SPANISH;
++			break;
++		}
++		case LANG_ITALIAN:
++		{
++			lang = LANG_ITALIAN;
++			break;
++		}
++		default:
++		{
++			lang = ( subSystemLCID == SUBLANG_ENGLISH_AUS ) ? -99 : LANG_ENGLISH;
++			break;
++		}
++	}
++
++	FrontEndMenuManager.OS_Language = primUserLCID;
++
++	switch ( lang )
++	{
++		case LANG_GERMAN:
++		{
++			FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_GERMAN;
++			break;
++		}
++		case LANG_SPANISH:
++		{
++			FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_SPANISH;
++			break;
++		}
++		case LANG_FRENCH:
++		{
++			FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_FRENCH;
++			break;
++		}
++		case LANG_ITALIAN:
++		{
++			FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_ITALIAN;
++			break;
++		}
++		default:
++		{
++			FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_AMERICAN;
++			break;
++		}
++	}
++
++	// TODO this is needed for strcasecmp to work correctly across all languages, but can these cause other problems??
++	setlocale(LC_CTYPE, "C");
++	setlocale(LC_COLLATE, "C");
++	setlocale(LC_NUMERIC, "C");
++
++	TheText.Unload();
++	TheText.Load();
++}
++
++/*
++ *****************************************************************************
++ */
++
++void HandleExit()
++{
++	// We now handle terminate message always, why handle on some cases?
++	return;
++}
++
++void terminateHandler(int sig, siginfo_t *info, void *ucontext) {
++	RsGlobal.quit = TRUE;
++}
++
++#ifdef FLUSHABLE_STREAMING
++void dummyHandler(int sig){
++	// Don't kill the app pls
++}
++#endif
++
++void resizeCB(int width, int height) {
++	/*
++	* Handle event to ensure window contents are displayed during re-size
++	* as this can be disabled by the user, then if there is not enough
++	* memory things don't work.
++	*/
++	/* redraw window */
++
++	if (RwInitialised && gGameState == GS_PLAYING_GAME)
++	{
++		RsEventHandler(rsIDLE, (void *)TRUE);
++	}
++
++	if (RwInitialised && height > 0 && width > 0) {
++		RwRect r;
++
++		// TODO fix artifacts of resizing with mouse
++		RsGlobal.maximumHeight = height;
++		RsGlobal.maximumWidth = width;
++
++		r.x = 0;
++		r.y = 0;
++		r.w = width;
++		r.h = height;
++
++		RsEventHandler(rsCAMERASIZE, &r);
++	}
++}
++
++void scrollCB(double xoffset, double yoffset) {
++	PSGLOBAL(mouseWheel) = yoffset;
++}
++
++bool lshiftStatus = false;
++bool rshiftStatus = false;
++
++static const std::unordered_map<int, int> keymap = {
++	{SDLK_SPACE,		' '},
++	{SDLK_QUOTE, 		'\''},
++	{SDLK_COMMA, 		','},
++	{SDLK_MINUS, 		'-'},
++	{SDLK_PERIOD,		'.'},
++	{SDLK_SLASH,		'/'},
++	{SDLK_0,			'0'},
++	{SDLK_1,			'1'},
++	{SDLK_2,			'2'},
++	{SDLK_3,			'3'},
++	{SDLK_4,			'4'},
++	{SDLK_5,			'5'},
++	{SDLK_6,			'6'},
++	{SDLK_7,			'7'},
++	{SDLK_8,			'8'},
++	{SDLK_9,			'9'},
++	{SDLK_SEMICOLON,	';'},
++	{SDLK_EQUALS,		'='},
++	{SDLK_LEFTBRACKET,	'['},
++	{SDLK_BACKSLASH,	'\\'},
++	{SDLK_RIGHTBRACKET,	']'},
++	{SDLK_BACKQUOTE,	'`'},
++	{SDLK_ESCAPE,		rsESC},
++	{SDLK_RETURN,		rsENTER},
++	{SDLK_TAB,			rsTAB},
++	{SDLK_BACKSPACE,	rsBACKSP},
++	{SDLK_INSERT,		rsINS},
++	{SDLK_DELETE,		rsDEL},
++	{SDLK_RIGHT,		rsRIGHT},
++	{SDLK_LEFT,			rsLEFT},
++	{SDLK_DOWN,			rsDOWN},
++	{SDLK_UP,			rsUP},
++	{SDLK_PAGEUP,		rsPGUP},
++	{SDLK_PAGEDOWN,		rsPGDN},
++	{SDLK_HOME,			rsHOME},
++	{SDLK_END,			rsEND},
++	{SDLK_CAPSLOCK,		rsCAPSLK},
++	{SDLK_SCROLLLOCK,	rsSCROLL},
++	//{SDLK_PRINTSCREEN,	rsNULL},
++	{SDLK_PAUSE,		rsPAUSE},
++	{SDLK_F1,			rsF1},
++	{SDLK_F2,			rsF2},
++	{SDLK_F3,			rsF3},
++	{SDLK_F4,			rsF4},
++	{SDLK_F5,			rsF5},
++	{SDLK_F6,			rsF6},
++	{SDLK_F7,			rsF7},
++	{SDLK_F8,			rsF8},
++	{SDLK_F9,			rsF9},
++	{SDLK_F10,			rsF10},
++	{SDLK_F11,			rsF11},
++	{SDLK_F12,			rsF12},
++	//{SDLK_F13,			rsNULL},
++	//{SDLK_F14,			rsNULL},
++	//{SDLK_F15,			rsNULL},
++	//{SDLK_F16,			rsNULL},
++	//{SDLK_F17,			rsNULL},
++	//{SDLK_F18,			rsNULL},
++	//{SDLK_F19,			rsNULL},
++	//{SDLK_F20,			rsNULL},
++	//{SDLK_F21,			rsNULL},
++	//{SDLK_F22,			rsNULL},
++	//{SDLK_F23,			rsNULL},
++	//{SDLK_F24,			rsNULL},
++	//{SDLK_F25,			rsNULL},
++	{SDLK_KP_0,			rsPADINS},
++	{SDLK_KP_1,			rsPADEND},
++	{SDLK_KP_2,			rsPADDOWN},
++	{SDLK_KP_3,			rsPADPGDN},
++	{SDLK_KP_4,			rsPADLEFT},
++	{SDLK_KP_5,			rsPAD5},
++	{SDLK_KP_6,			rsPADRIGHT},
++	{SDLK_KP_7,			rsPADHOME},
++	{SDLK_KP_8,			rsPADUP},
++	{SDLK_KP_9,			rsPADPGUP},
++	{SDLK_KP_DECIMAL,	rsPADDEL},
++	{SDLK_KP_DIVIDE,	rsDIVIDE},
++	{SDLK_KP_MULTIPLY,	rsTIMES},
++	{SDLK_KP_MINUS,		rsMINUS},
++	{SDLK_KP_PLUS,		rsPLUS},
++	{SDLK_KP_ENTER,		rsPADENTER},
++	//{SDLK_KP_EQUAL,		rsNULL},
++	{SDLK_LSHIFT,		rsLSHIFT},
++	{SDLK_LCTRL,		rsLCTRL},
++	{SDLK_LALT,			rsLALT},
++	{SDLK_LGUI,			rsLWIN},
++	{SDLK_RSHIFT,		rsRSHIFT},
++	{SDLK_RCTRL,		rsRCTRL},
++	{SDLK_RALT,			rsRALT},
++	{SDLK_RGUI,			rsRWIN},
++	//{SDLK_MENU,			rsNULL}
++};
++
++void
++keypressCB(int key, int action, int mods)
++{
++	RsKeyCodes ks = rsNULL;
++
++	if (key <= 0)
++		return;
++
++	// for a mysterious reason, isalpha() crashes for e.g. SDLK_VOLUMEUP/DOWN
++	if (key >= 'A' && key <= 'Z') {
++		ks = (RsKeyCodes) key;
++	} else if (key >= 'a' && key <= 'z') {
++		ks = (RsKeyCodes) toupper(key);
++	} else {
++		auto it = keymap.find(key);
++
++		if (it != keymap.end()) {
++			ks = (RsKeyCodes) it->second;
++		}
++	}
++
++	if (key == SDLK_LSHIFT)
++		lshiftStatus = (action != SDL_KEYUP);
++
++	if (key == SDLK_RSHIFT)
++		rshiftStatus = (action != SDL_KEYUP);
++
++	if (ks == rsNULL)
++		return;
++
++	switch (action) {
++		case SDL_KEYDOWN:	RsKeyboardEventHandler(rsKEYDOWN, &ks); break;
++		case SDL_KEYUP:		RsKeyboardEventHandler(rsKEYUP, &ks); break;
++	}
++}
++
++// R* calls that in ControllerConfig, idk why
++void
++_InputTranslateShiftKeyUpDown(RsKeyCodes *rs) {
++	RsKeyboardEventHandler(lshiftStatus ? rsKEYDOWN : rsKEYUP, &(*rs = rsLSHIFT));
++	RsKeyboardEventHandler(rshiftStatus ? rsKEYDOWN : rsKEYUP, &(*rs = rsRSHIFT));
++}
++
++void
++cursorCB(double xpos, double ypos) {
++	if (!FrontEndMenuManager.m_bMenuActive)
++		return;
++
++	// TODO remove?
++	//int winw, winh;
++	//SDL_GetWindowSize(PSGLOBAL(window), &winw, &winh);
++	FrontEndMenuManager.m_nMouseTempPosX = xpos; // * (RsGlobal.maximumWidth / winw);
++	FrontEndMenuManager.m_nMouseTempPosY = ypos; // * (RsGlobal.maximumHeight / winh);
++}
++
++void
++cursorEnterCB(int entered) {
++	PSGLOBAL(cursorIsInWindow) = !!entered;
++}
++
++void
++windowFocusCB(int focused) {
++	WindowFocused = !!focused;
++}
++
++void
++windowIconifyCB(int iconified) {
++	WindowIconified = !!iconified;
++}
++
++void inputEventHandler() {
++	SDL_Event event;
++
++    if (SDL_PollEvent(&event)) {
++		switch (event.type) {
++		case SDL_KEYDOWN:	/* fall-through */
++		case SDL_KEYUP:
++			keypressCB(event.key.keysym.sym, event.type, 0);
++			break;
++
++		case SDL_MOUSEMOTION: cursorCB(event.motion.x, event.motion.y); break;
++		case SDL_MOUSEWHEEL: scrollCB(event.wheel.x, event.wheel.y); break;
++
++		// note that SDL_CONTROLLERDEVICEADDED/REMOVED exists, but it did not work for me
++		case SDL_JOYDEVICEADDED:	/* fall-through */
++		case SDL_JOYDEVICEREMOVED:
++			joysChangeCB(event.jdevice.which, event.type);
++			break;
++
++		case SDL_WINDOWEVENT:
++			switch (event.window.event) {
++				case SDL_WINDOWEVENT_ENTER: cursorEnterCB(true); break;
++				case SDL_WINDOWEVENT_LEAVE: cursorEnterCB(false); break;
++				case SDL_WINDOWEVENT_FOCUS_GAINED: windowFocusCB(true); break;
++				case SDL_WINDOWEVENT_FOCUS_LOST: windowFocusCB(false); break;
++				// TODO should it be minimized/maximized/restored instead of shown/hidden?
++				case SDL_WINDOWEVENT_SHOWN: windowIconifyCB(false); break;
++				case SDL_WINDOWEVENT_HIDDEN: windowIconifyCB(true); break;
++			}
++			break;
++
++		default:
++			break;
++		}
++	}
++}
++
++/*
++ *****************************************************************************
++ */
++int
++main(int argc, char *argv[])
++{
++	RwV2d pos;
++	RwInt32 i;
++
++#ifdef USE_CUSTOM_ALLOCATOR
++	InitMemoryMgr();
++#endif
++
++	struct sigaction act;
++	act.sa_sigaction = terminateHandler;
++	act.sa_flags = SA_SIGINFO;
++	sigaction(SIGTERM, &act, NULL);
++#ifdef FLUSHABLE_STREAMING
++	struct sigaction sa;
++	sigemptyset(&sa.sa_mask);
++	sa.sa_handler = dummyHandler;
++	sa.sa_flags = 0;
++	sigaction(SIGUSR1, &sa, NULL);
++#endif
++
++	/*
++	 * Initialize the platform independent data.
++	 * This will in turn initialize the platform specific data...
++	 */
++	if( RsEventHandler(rsINITIALIZE, nil) == rsEVENTERROR )
++	{
++		return FALSE;
++	}
++
++	for(i=1; i<argc; i++)
++	{
++		RsEventHandler(rsPREINITCOMMANDLINE, argv[i]);
++	}
++
++	/*
++	 * Parameters to be used in RwEngineOpen / rsRWINITIALISE event
++	 */
++
++	openParams.width = RsGlobal.maximumWidth;
++	openParams.height = RsGlobal.maximumHeight;
++	openParams.windowtitle = RsGlobal.appName;
++	openParams.window = &PSGLOBAL(window);
++
++	ControlsManager.MakeControllerActionsBlank();
++	ControlsManager.InitDefaultControlConfiguration();
++
++	/*
++	 * Initialize the 3D (RenderWare) components of the app...
++	 */
++	if( rsEVENTERROR == RsEventHandler(rsRWINITIALIZE, &openParams) )
++	{
++		RsEventHandler(rsTERMINATE, nil);
++
++		return 0;
++	}
++
++	psPostRWinit();
++
++	ControlsManager.InitDefaultControlConfigMouse(MousePointerStateHelper.GetMouseSetUp());
++
++//	glfwSetWindowPos(PSGLOBAL(window), 0, 0);
++
++	/*
++	 * Parse command line parameters (except program name) one at
++	 * a time AFTER RenderWare initialization...
++	 */
++	for(i=1; i<argc; i++)
++	{
++		RsEventHandler(rsCOMMANDLINE, argv[i]);
++	}
++
++	/*
++	 * Force a camera resize event...
++	 */
++	{
++		RwRect r;
++
++		r.x = 0;
++		r.y = 0;
++		r.w = RsGlobal.maximumWidth;
++		r.h = RsGlobal.maximumHeight;
++
++		RsEventHandler(rsCAMERASIZE, &r);
++	}
++
++	{
++		CFileMgr::SetDirMyDocuments();
++
++#ifdef LOAD_INI_SETTINGS
++		// At this point InitDefaultControlConfigJoyPad must have set all bindings to default and ms_padButtonsInited to number of detected buttons.
++		// We will load stored bindings below, but let's cache ms_padButtonsInited before LoadINIControllerSettings and LoadSettings clears it,
++		// so we can add new joy bindings **on top of** stored bindings.
++		int connectedPadButtons = ControlsManager.ms_padButtonsInited;
++#endif
++
++		int32 gta3set = CFileMgr::OpenFile("gta_vc.set", "r");
++
++		if ( gta3set )
++		{
++			ControlsManager.LoadSettings(gta3set);
++			CFileMgr::CloseFile(gta3set);
++		}
++
++		CFileMgr::SetDir("");
++
++#ifdef LOAD_INI_SETTINGS
++		LoadINIControllerSettings();
++		if (connectedPadButtons != 0)
++			ControlsManager.InitDefaultControlConfigJoyPad(connectedPadButtons); // add (connected-saved) amount of new button assignments on top of ours
++
++		// these have 2 purposes: creating .ini at the start, and adding newly introduced settings to old .ini at the start
++		SaveINISettings();
++		SaveINIControllerSettings();
++#endif
++	}
++
++#ifdef PS2_MENU
++	int32 r = TheMemoryCard.CheckCardStateAtGameStartUp(CARD_ONE);
++	if (   r == CMemoryCard::ERR_DIRNOENTRY  || r == CMemoryCard::ERR_NOFORMAT
++		&& r != CMemoryCard::ERR_OPENNOENTRY && r != CMemoryCard::ERR_NONE )
++	{
++		LoadingScreen(nil, nil, "loadsc0");
++
++		TheText.Unload();
++		TheText.Load();
++
++		CFont::Initialise();
++
++		FrontEndMenuManager.DrawMemoryCardStartUpMenus();
++	}
++#endif
++
++	while ( TRUE )
++	{
++		RwInitialised = TRUE;
++
++		/*
++		* Set the initial mouse position...
++		*/
++		pos.x = RsGlobal.maximumWidth * 0.5f;
++		pos.y = RsGlobal.maximumHeight * 0.5f;
++
++		RsMouseSetPos(&pos);
++
++		/*
++		* Enter the message processing loop...
++		*/
++
++#ifndef MASTER
++		if (gbModelViewer) {
++			// This is TheModelViewer in LCS
++			LoadingScreen("Loading the ModelViewer", NULL, GetRandomSplashScreen());
++			CAnimViewer::Initialise();
++			CTimer::Update();
++#ifndef PS2_MENU
++			FrontEndMenuManager.m_bGameNotLoaded = false;
++#endif
++		}
++#endif
++
++#ifdef PS2_MENU
++		if (TheMemoryCard.m_bWantToLoad)
++			LoadSplash(GetLevelSplashScreen(CGame::currLevel));
++
++		TheMemoryCard.m_bWantToLoad = false;
++
++		CTimer::Update();
++
++		while( !RsGlobal.quit && !(FrontEndMenuManager.m_bWantToRestart || TheMemoryCard.b_FoundRecentSavedGameWantToLoad) && !SDL_QuitRequested())
++#else
++		while( !RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart && !SDL_QuitRequested())
++#endif
++		{
++			inputEventHandler();
++
++#ifndef MASTER
++			if (gbModelViewer) {
++				// This is TheModelViewerCore in LCS
++				TheModelViewer();
++			} else
++#endif
++			if ( ForegroundApp )
++			{
++				switch ( gGameState )
++				{
++					case GS_START_UP:
++					{
++#ifdef NO_MOVIES
++						gGameState = GS_INIT_ONCE;
++#else
++						gGameState = GS_INIT_LOGO_MPEG;
++#endif
++						TRACE("gGameState = GS_INIT_ONCE");
++						break;
++					}
++
++				    case GS_INIT_LOGO_MPEG:
++					{
++					    //if (!startupDeactivate)
++						//    PlayMovieInWindow(cmdShow, "movies\\Logo.mpg");
++					    gGameState = GS_LOGO_MPEG;
++					    TRACE("gGameState = GS_LOGO_MPEG;");
++					    break;
++				    }
++
++				    case GS_LOGO_MPEG:
++					{
++//					    CPad::UpdatePads();
++
++//					    if (startupDeactivate || ControlsManager.GetJoyButtonJustDown() != 0)
++						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetLeftMouseJustDown())
++//						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetEnterJustDown())
++//						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetCharJustDown(' '))
++//						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetAltJustDown())
++//						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetTabJustDown())
++//						    ++gGameState;
++
++					    break;
++				    }
++
++				    case GS_INIT_INTRO_MPEG:
++					{
++//#ifndef NO_MOVIES
++//					    CloseClip();
++//					    CoUninitialize();
++//#endif
++//
++//					    if (CMenuManager::OS_Language == LANG_FRENCH || CMenuManager::OS_Language == LANG_GERMAN)
++//						    PlayMovieInWindow(cmdShow, "movies\\GTAtitlesGER.mpg");
++//					    else
++//						    PlayMovieInWindow(cmdShow, "movies\\GTAtitles.mpg");
++
++					    gGameState = GS_INTRO_MPEG;
++					    TRACE("gGameState = GS_INTRO_MPEG;");
++					    break;
++				    }
++
++				    case GS_INTRO_MPEG:
++					{
++//					    CPad::UpdatePads();
++//
++//					    if (startupDeactivate || ControlsManager.GetJoyButtonJustDown() != 0)
++						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetLeftMouseJustDown())
++//						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetEnterJustDown())
++//						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetCharJustDown(' '))
++//						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetAltJustDown())
++//						    ++gGameState;
++//					    else if (CPad::GetPad(0)->GetTabJustDown())
++//						    ++gGameState;
++
++					    break;
++				    }
++
++					case GS_INIT_ONCE:
++					{
++						//CoUninitialize();
++
++#ifdef PS2_MENU
++						extern char version_name[64];
++						if ( CGame::frenchGame || CGame::germanGame )
++							LoadingScreen(NULL, version_name, "loadsc24");
++						else
++							LoadingScreen(NULL, version_name, "loadsc0");
++
++						printf("Into TheGame!!!\n");
++#else
++						LoadingScreen(nil, nil, "loadsc0");
++#endif
++						if ( !CGame::InitialiseOnceAfterRW() )
++							RsGlobal.quit = TRUE;
++
++#ifdef PS2_MENU
++						gGameState = GS_INIT_PLAYING_GAME;
++#else
++						gGameState = GS_INIT_FRONTEND;
++						TRACE("gGameState = GS_INIT_FRONTEND;");
++#endif
++						break;
++					}
++
++#ifndef PS2_MENU
++					case GS_INIT_FRONTEND:
++					{
++						LoadingScreen(nil, nil, "loadsc0");
++
++						FrontEndMenuManager.m_bGameNotLoaded = true;
++
++						FrontEndMenuManager.m_bStartUpFrontEndRequested = true;
++
++						if ( defaultFullscreenRes )
++						{
++							defaultFullscreenRes = FALSE;
++							FrontEndMenuManager.m_nPrefsVideoMode = GcurSelVM;
++							FrontEndMenuManager.m_nDisplayVideoMode = GcurSelVM;
++						}
++
++						gGameState = GS_FRONTEND;
++						TRACE("gGameState = GS_FRONTEND;");
++						break;
++					}
++
++					case GS_FRONTEND:
++					{
++						if(!WindowIconified)
++							RsEventHandler(rsFRONTENDIDLE, nil);
++
++#ifdef PS2_MENU
++						if ( !FrontEndMenuManager.m_bMenuActive || TheMemoryCard.m_bWantToLoad )
++#else
++						if ( !FrontEndMenuManager.m_bMenuActive || FrontEndMenuManager.m_bWantToLoad )
++#endif
++						{
++							gGameState = GS_INIT_PLAYING_GAME;
++							TRACE("gGameState = GS_INIT_PLAYING_GAME;");
++						}
++
++#ifdef PS2_MENU
++						if (TheMemoryCard.m_bWantToLoad )
++#else
++						if ( FrontEndMenuManager.m_bWantToLoad )
++#endif
++						{
++							InitialiseGame();
++							FrontEndMenuManager.m_bGameNotLoaded = false;
++							gGameState = GS_PLAYING_GAME;
++							TRACE("gGameState = GS_PLAYING_GAME;");
++						}
++						break;
++					}
++#endif
++
++					case GS_INIT_PLAYING_GAME:
++					{
++#ifdef PS2_MENU
++						CGame::Initialise("DATA\\GTA3.DAT");
++
++						//LoadingScreen("Starting Game", NULL, GetRandomSplashScreen());
++
++						if (   TheMemoryCard.CheckCardInserted(CARD_ONE) == CMemoryCard::NO_ERR_SUCCESS
++							&& TheMemoryCard.ChangeDirectory(CARD_ONE, TheMemoryCard.Cards[CARD_ONE].dir)
++							&& TheMemoryCard.FindMostRecentFileName(CARD_ONE, TheMemoryCard.MostRecentFile) == true
++							&& TheMemoryCard.CheckDataNotCorrupt(TheMemoryCard.MostRecentFile))
++						{
++							strcpy(TheMemoryCard.LoadFileName, TheMemoryCard.MostRecentFile);
++							TheMemoryCard.b_FoundRecentSavedGameWantToLoad = true;
++
++							if (CMenuManager::m_PrefsLanguage != TheMemoryCard.GetLanguageToLoad())
++							{
++								CMenuManager::m_PrefsLanguage = TheMemoryCard.GetLanguageToLoad();
++								TheText.Unload();
++								TheText.Load();
++							}
++
++							CGame::currLevel = (eLevelName)TheMemoryCard.GetLevelToLoad();
++						}
++#else
++						InitialiseGame();
++
++						FrontEndMenuManager.m_bGameNotLoaded = false;
++#endif
++						gGameState = GS_PLAYING_GAME;
++						TRACE("gGameState = GS_PLAYING_GAME;");
++						break;
++					}
++
++					case GS_PLAYING_GAME:
++					{
++						float ms = (float)CTimer::GetCurrentTimeInCycles() / (float)CTimer::GetCyclesPerMillisecond();
++						if ( RwInitialised )
++						{
++							if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
++								RsEventHandler(rsIDLE, (void *)TRUE);
++						}
++						break;
++					}
++				}
++			}
++			else
++			{
++				if ( RwCameraBeginUpdate(Scene.camera) )
++				{
++					RwCameraEndUpdate(Scene.camera);
++					ForegroundApp = TRUE;
++					RsEventHandler(rsACTIVATE, (void *)TRUE);
++				}
++
++			}
++		}
++
++
++		/*
++		* About to shut down - block resize events again...
++		*/
++		RwInitialised = FALSE;
++
++		FrontEndMenuManager.UnloadTextures();
++#ifdef PS2_MENU
++		if ( !(FrontEndMenuManager.m_bWantToRestart || TheMemoryCard.b_FoundRecentSavedGameWantToLoad))
++			break;
++#else
++		if ( !FrontEndMenuManager.m_bWantToRestart )
++			break;
++#endif
++
++		CPad::ResetCheats();
++		CPad::StopPadsShaking();
++
++		DMAudio.ChangeMusicMode(MUSICMODE_DISABLE);
++
++#ifdef PS2_MENU
++		CGame::ShutDownForRestart();
++#endif
++
++		CTimer::Stop();
++
++#ifdef PS2_MENU
++		if (FrontEndMenuManager.m_bWantToRestart || TheMemoryCard.b_FoundRecentSavedGameWantToLoad)
++		{
++			if (TheMemoryCard.b_FoundRecentSavedGameWantToLoad)
++			{
++				FrontEndMenuManager.m_bWantToRestart = true;
++				TheMemoryCard.m_bWantToLoad = true;
++			}
++
++			CGame::InitialiseWhenRestarting();
++			DMAudio.ChangeMusicMode(MUSICMODE_GAME);
++			FrontEndMenuManager.m_bWantToRestart = false;
++
++			continue;
++		}
++
++		CGame::ShutDown();
++		CTimer::Stop();
++
++		break;
++#else
++		if ( FrontEndMenuManager.m_bWantToLoad )
++		{
++			CGame::ShutDownForRestart();
++			CGame::InitialiseWhenRestarting();
++			DMAudio.ChangeMusicMode(MUSICMODE_GAME);
++			LoadSplash(GetLevelSplashScreen(CGame::currLevel));
++			FrontEndMenuManager.m_bWantToLoad = false;
++		}
++		else
++		{
++#ifndef MASTER
++			if ( gbModelViewer )
++				CAnimViewer::Shutdown();
++			else
++#endif
++			if ( gGameState == GS_PLAYING_GAME )
++				CGame::ShutDown();
++
++			CTimer::Stop();
++
++			if ( FrontEndMenuManager.m_bFirstTime == true )
++			{
++				gGameState = GS_INIT_FRONTEND;
++				TRACE("gGameState = GS_INIT_FRONTEND;");
++			}
++			else
++			{
++				gGameState = GS_INIT_PLAYING_GAME;
++				TRACE("gGameState = GS_INIT_PLAYING_GAME;");
++			}
++		}
++
++		FrontEndMenuManager.m_bFirstTime = false;
++		FrontEndMenuManager.m_bWantToRestart = false;
++#endif
++	}
++
++
++#ifndef MASTER
++	if ( gbModelViewer )
++		CAnimViewer::Shutdown();
++	else
++#endif
++	if ( gGameState == GS_PLAYING_GAME )
++		CGame::ShutDown();
++
++	DMAudio.Terminate();
++
++	_psFreeVideoModeList();
++
++
++	/*
++	 * Tidy up the 3D (RenderWare) components of the application...
++	 */
++	RsEventHandler(rsRWTERMINATE, nil);
++
++	/*
++	 * Free the platform dependent data...
++	 */
++	RsEventHandler(rsTERMINATE, nil);
++
++	return 0;
++}
++
++/*
++ *****************************************************************************
++ */
++
++RwV2d leftStickPos;
++RwV2d rightStickPos;
++
++void CapturePad(RwInt32 padID)
++{
++	static SDL_GameController* gamepad = nullptr;
++
++	if (padID == 0)
++		gamepad = gamepad1;
++	else if(padID == 1)
++		gamepad = gamepad2;
++	else
++		assert("invalid padID");
++
++	if (gamepad == nullptr)
++		return;
++
++	SDL_Joystick* joy = SDL_GameControllerGetJoystick(gamepad);
++	int joyId = SDL_JoystickInstanceID(joy);
++	int numAxes = SDL_JoystickNumAxes(joy);
++
++	if (ControlsManager.m_bFirstCapture == false) {
++		memcpy(&ControlsManager.m_OldState, &ControlsManager.m_NewState, sizeof(ControlsManager.m_NewState));
++	} else {
++		// In case connected gamepad doesn't have L-R trigger axes.
++		ControlsManager.m_NewState.mappedButtons[15] = 0;	// left trigger
++		ControlsManager.m_NewState.mappedButtons[16] = 0;	// right trigger
++	}
++
++	// Update buttons state
++	for (int i = 0; i < SDL_CONTROLLER_BUTTON_MAX; ++i) {
++		int state = SDL_GameControllerGetButton(gamepad, (SDL_GameControllerButton) i);
++		assert(state == 0 || state == 1);
++		ControlsManager.m_NewState.buttons[i] = state;
++		ControlsManager.m_NewState.mappedButtons[i] = !!state;
++	}
++
++	ControlsManager.m_NewState.numButtons = SDL_CONTROLLER_BUTTON_MAX - 1;
++	ControlsManager.m_NewState.id = joyId;
++	ControlsManager.m_NewState.isGamepad = true; // SDL_IsGameController(joyId);
++
++	if (ControlsManager.m_NewState.isGamepad) {
++		// TRIGGERLEFT/RIGHT are in range 0..32767, which needs to be converted to -1 (released) .. 1 (pressed)
++		float lt = (SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) - 16384.0) / 16384.0;
++		float rt = (SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) - 16384.0) / 16384.0;
++
++		// glfw returns 0.0 for non-existent axises(which is bullocks) so we treat it as deadzone, and keep value of previous frame.
++		// otherwise if this axis is present, -1 = released, 1 = pressed
++		if (lt != 0.0f)
++			ControlsManager.m_NewState.mappedButtons[15] = lt > -0.8f;
++
++		if (rt != 0.0f)
++			ControlsManager.m_NewState.mappedButtons[16] = rt > -0.8f;
++	}
++	// TODO? L2-R2 axes(not buttons-that's fine) on joysticks that don't have SDL gamepad mapping AREN'T handled, and I think it's impossible to do without mapping.
++
++	if (ControlsManager.m_bFirstCapture == true) {
++		memcpy(&ControlsManager.m_OldState, &ControlsManager.m_NewState, sizeof(ControlsManager.m_NewState));
++		ControlsManager.m_bFirstCapture = false;
++	}
++
++	RsPadButtonStatus bs;
++	bs.padID = padID;
++	RsPadEventHandler(rsPADBUTTONUP, (void *)&bs);
++
++	// Gamepad axes are guaranteed to return 0.0f if that particular gamepad doesn't have that axis.
++	// And that's really good for sticks, because gamepads return 0.0 for them when sticks are in released state.
++	// Stick position is converted from range [-32768; 32767] to [-1; +1]
++	leftStickPos.x = (ControlsManager.m_NewState.isGamepad && numAxes >= 1) ? SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTX) / 32768.0f : 0.0f;
++	leftStickPos.y = (ControlsManager.m_NewState.isGamepad && numAxes >= 2) ? SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTY) / 32768.0f : 0.0f;
++
++	rightStickPos.x = (ControlsManager.m_NewState.isGamepad && numAxes >= 3) ? SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_RIGHTX) / 32768.0f : 0.0f;
++	rightStickPos.y = (ControlsManager.m_NewState.isGamepad && numAxes >= 4) ? SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_RIGHTY) / 32768.0f : 0.0f;
++
++	{
++		if (CPad::m_bMapPadOneToPadTwo)
++			bs.padID = 1;
++
++		RsPadEventHandler(rsPADBUTTONUP,   (void *)&bs);
++		RsPadEventHandler(rsPADBUTTONDOWN, (void *)&bs);
++	}
++
++	{
++		if (CPad::m_bMapPadOneToPadTwo)
++			bs.padID = 1;
++
++		CPad *pad = CPad::GetPad(bs.padID);
++
++		if (Abs(leftStickPos.x)  > 0.3f)
++			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f);
++
++		if (Abs(leftStickPos.y)  > 0.3f)
++			pad->PCTempJoyState.LeftStickY	= (int32)(leftStickPos.y  * 128.0f);
++
++		if (Abs(rightStickPos.x) > 0.3f)
++			pad->PCTempJoyState.RightStickX = (int32)(rightStickPos.x * 128.0f);
++
++		if (Abs(rightStickPos.y) > 0.3f)
++			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f);
++	}
++
++	_psHandleVibration();
++}
++
++void joysChangeCB(int jid, int event)
++{
++	if (event == SDL_JOYDEVICEADDED && !IsThisJoystickBlacklisted(jid)) {
++		if (PSGLOBAL(joy1id) == -1) {
++			assert(gamepad1 == nullptr);
++			gamepad1 = SDL_GameControllerOpen(jid);
++			assert(gamepad1 != nullptr);
++#ifdef DETECT_JOYSTICK_MENU
++			strncpy(gSelectedJoystickName, SDL_JoystickNameForIndex(jid), sizeof(gSelectedJoystickName));
++#endif
++			// This is behind LOAD_INI_SETTINGS, because otherwise the Init call below will destroy/overwrite your bindings.
++#ifdef LOAD_INI_SETTINGS
++			SDL_Joystick* joy = SDL_GameControllerGetJoystick(gamepad1);
++			int count = SDL_JoystickNumButtons(joy);
++			ControlsManager.InitDefaultControlConfigJoyPad(count);
++			PSGLOBAL(joy1id) = SDL_JoystickInstanceID(joy);	// needed to get right ID for remove event
++			// Do not close the controller handle, it is done in the device remove handler (below)
++#endif
++		} else if (PSGLOBAL(joy2id) == -1) {
++			assert(gamepad2 == nullptr);
++			gamepad2 = SDL_GameControllerOpen(jid);
++			assert(gamepad2 != nullptr);
++			SDL_Joystick* joy = SDL_GameControllerGetJoystick(gamepad2);
++			PSGLOBAL(joy2id) = SDL_JoystickInstanceID(joy);	// needed to get right ID for remove event
++		}
++
++	} else if (event == SDL_JOYDEVICEREMOVED) {
++		if (PSGLOBAL(joy1id) == jid) {
++			assert(gamepad1 != nullptr);
++			SDL_GameControllerClose(gamepad1);
++			PSGLOBAL(joy1id) = -1;
++			gamepad1 = nullptr;
++		} else if (PSGLOBAL(joy2id) == jid) {
++			assert(gamepad2 != nullptr);
++			SDL_GameControllerClose(gamepad2);
++			PSGLOBAL(joy2id) = -1;
++			gamepad2 = nullptr;
++		}
++	}
++}
++
++#endif
+-- 
+2.56.1
+
+
+From 4d2121f4b81681fa0586aaf00fd9bb0a3546ab26 Mon Sep 17 00:00:00 2001
+From: Nosro <nosro@tutanota.com>
+Date: Sat, 29 Jul 2023 21:38:37 +0000
+Subject: [PATCH 03/11] Added settings for analog stick sensitvity/deadzone
+
+(cherry picked from commit 044248be9a01e9f50f90e6d28b5fbf8044509b15)
+---
+ src/core/ControllerConfig.cpp |  6 ++++++
+ src/core/ControllerConfig.h   |  4 +++-
+ src/core/Pad.cpp              | 12 ++++++------
+ src/core/re3.cpp              |  7 +++++++
+ src/skel/glfw/glfw.cpp        | 20 ++++++++++----------
+ src/skel/sdl2/sdl2.cpp        | 16 ++++++++--------
+ src/skel/win/win.cpp          | 20 ++++++++++----------
+ 7 files changed, 50 insertions(+), 35 deletions(-)
+
+diff --git a/src/core/ControllerConfig.cpp b/src/core/ControllerConfig.cpp
+index d0c730db..2274fe2e 100644
+--- a/src/core/ControllerConfig.cpp
++++ b/src/core/ControllerConfig.cpp
+@@ -26,6 +26,12 @@ CControllerConfigManager::CControllerConfigManager()
+ {
+ 	m_bFirstCapture    = false;
+ 	m_bMouseAssociated = false;
++	m_lStickSensX = 1.0f;
++	m_lStickSensY = 1.0f;
++	m_rStickSensX = 1.0f;
++	m_rStickSensY = 1.0f;
++	m_lStickDeadzone = 0.3f;
++	m_rStickDeadzone = 0.3f;
+ 
+ 	MakeControllerActionsBlank();
+ 	InitDefaultControlConfiguration();
+diff --git a/src/core/ControllerConfig.h b/src/core/ControllerConfig.h
+index 0cec4e87..c87aac5a 100644
+--- a/src/core/ControllerConfig.h
++++ b/src/core/ControllerConfig.h
+@@ -143,6 +143,8 @@ public:
+ 	tControllerConfigBind m_aSettings[MAX_CONTROLLERACTIONS][MAX_CONTROLLERTYPES];
+ 	bool                  m_aSimCheckers[MAX_SIMS][MAX_CONTROLLERTYPES];
+ 	bool                  m_bMouseAssociated;
++	float                 m_lStickSensX, m_lStickSensY, m_rStickSensX, m_rStickSensY;
++	float                 m_lStickDeadzone, m_rStickDeadzone;
+ 
+ #ifdef LOAD_INI_SETTINGS
+ 	static uint32 ms_padButtonsInited;
+@@ -225,4 +227,4 @@ public:
+ VALIDATE_SIZE(CControllerConfigManager, 0x143C);
+ #endif
+ 
+-extern CControllerConfigManager ControlsManager;
+\ No newline at end of file
++extern CControllerConfigManager ControlsManager;
+diff --git a/src/core/Pad.cpp b/src/core/Pad.cpp
+index 9801226e..a1c8ec94 100644
+--- a/src/core/Pad.cpp
++++ b/src/core/Pad.cpp
+@@ -1667,14 +1667,14 @@ void CPad::AffectFromXinput(uint32 pad)
+ 		float rx = (float)xstate.Gamepad.sThumbRX / (float)0x7FFF;
+ 		float ry = (float)xstate.Gamepad.sThumbRY / (float)0x7FFF;
+ 
+-		if (Abs(lx) > 0.3f || Abs(ly) > 0.3f) {
+-			PCTempJoyState.LeftStickX = (int32)(lx * 128.0f);
+-			PCTempJoyState.LeftStickY = (int32)(-ly * 128.0f);
++		if (Abs(lx) > ControlsManager.m_lStickDeadzone || Abs(ly) > ControlsManager.m_lStickDeadzone) {
++			PCTempJoyState.LeftStickX = (int32)(lx * 128.0f * ControlsManager.m_lStickSensX);
++			PCTempJoyState.LeftStickY = (int32)(-ly * 128.0f * ControlsManager.m_lStickSensY);
+ 		}
+ 
+-		if (Abs(rx) > 0.3f || Abs(ry) > 0.3f) {
+-			PCTempJoyState.RightStickX = (int32)(rx * 128.0f);
+-			PCTempJoyState.RightStickY = (int32)(-ry * 128.0f);
++		if (Abs(rx) > ControlsManager.m_rStickDeadzone || Abs(ry) > ControlsManager.m_rStickDeadzone) {
++			PCTempJoyState.RightStickX = (int32)(rx * 128.0f * ControlsManager.m_rStickSensX);
++			PCTempJoyState.RightStickY = (int32)(-ry * 128.0f * ControlsManager.m_rStickSensY);
+ 		}
+ 
+ 		XINPUT_VIBRATION VibrationState;
+diff --git a/src/core/re3.cpp b/src/core/re3.cpp
+index 8f918fc8..0bcfb2b1 100644
+--- a/src/core/re3.cpp
++++ b/src/core/re3.cpp
+@@ -413,6 +413,13 @@ void LoadINIControllerSettings()
+ 		ControlsManager.ms_padButtonsInited = cfg.get("Bindings").size() != 0 ? 16 : 0;
+ 	}
+ 
++	ReadIniIfExists("Controller", "LeftStickSensX", &ControlsManager.m_lStickSensX);
++	ReadIniIfExists("Controller", "LeftStickSensY", &ControlsManager.m_lStickSensY);
++	ReadIniIfExists("Controller", "LeftStickDeadzone", &ControlsManager.m_lStickDeadzone);
++	ReadIniIfExists("Controller", "RightStickSensX", &ControlsManager.m_rStickSensX);
++	ReadIniIfExists("Controller", "RightStickSensY", &ControlsManager.m_rStickSensY);
++	ReadIniIfExists("Controller", "RightStickDeadzone", &ControlsManager.m_rStickDeadzone);
++
+ 	for (int32 i = 0; i < MAX_CONTROLLERACTIONS; i++) {
+ 		char value[128];
+ 		if (ReadIniIfExists("Bindings", iniControllerActions[i], value, 128)) {
+diff --git a/src/skel/glfw/glfw.cpp b/src/skel/glfw/glfw.cpp
+index f3c61ed5..0f3b31ed 100644
+--- a/src/skel/glfw/glfw.cpp
++++ b/src/skel/glfw/glfw.cpp
+@@ -2553,17 +2553,17 @@ void CapturePad(RwInt32 padID)
+ 		
+ 		CPad *pad = CPad::GetPad(bs.padID);
+ 
+-		if ( Abs(leftStickPos.x)  > 0.3f )
+-			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f);
+-		
+-		if ( Abs(leftStickPos.y)  > 0.3f )
+-			pad->PCTempJoyState.LeftStickY	= (int32)(leftStickPos.y  * 128.0f);
+-		
+-		if ( Abs(rightStickPos.x) > 0.3f )
+-			pad->PCTempJoyState.RightStickX = (int32)(rightStickPos.x * 128.0f);
++		if (Abs(leftStickPos.x)  > ControlsManager.m_lStickDeadzone)
++			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f * ControlsManager.m_lStickSensX);
++
++		if (Abs(leftStickPos.y)  > ControlsManager.m_lStickDeadzone)
++			pad->PCTempJoyState.LeftStickY	= (int32)(leftStickPos.y  * 128.0f * ControlsManager.m_lStickSensY);
++
++		if (Abs(rightStickPos.x) > ControlsManager.m_rStickDeadzone)
++			pad->PCTempJoyState.RightStickX = (int32)(rightStickPos.x * 128.0f * ControlsManager.m_rStickSensX);
+ 
+-		if ( Abs(rightStickPos.y) > 0.3f )
+-			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f);
++		if (Abs(rightStickPos.y) > ControlsManager.m_rStickDeadzone)
++			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f * ControlsManager.m_rStickSensY);
+ 	}
+ 
+ 	_psHandleVibration();
+diff --git a/src/skel/sdl2/sdl2.cpp b/src/skel/sdl2/sdl2.cpp
+index 488f40f3..920dbf9a 100644
+--- a/src/skel/sdl2/sdl2.cpp
++++ b/src/skel/sdl2/sdl2.cpp
+@@ -1888,17 +1888,17 @@ void CapturePad(RwInt32 padID)
+ 
+ 		CPad *pad = CPad::GetPad(bs.padID);
+ 
+-		if (Abs(leftStickPos.x)  > 0.3f)
+-			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f);
++		if (Abs(leftStickPos.x)  > ControlsManager.m_lStickDeadzone)
++			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f * ControlsManager.m_lStickSensX);
+ 
+-		if (Abs(leftStickPos.y)  > 0.3f)
+-			pad->PCTempJoyState.LeftStickY	= (int32)(leftStickPos.y  * 128.0f);
++		if (Abs(leftStickPos.y)  > ControlsManager.m_lStickDeadzone)
++			pad->PCTempJoyState.LeftStickY	= (int32)(leftStickPos.y  * 128.0f * ControlsManager.m_lStickSensY);
+ 
+-		if (Abs(rightStickPos.x) > 0.3f)
+-			pad->PCTempJoyState.RightStickX = (int32)(rightStickPos.x * 128.0f);
++		if (Abs(rightStickPos.x) > ControlsManager.m_rStickDeadzone)
++			pad->PCTempJoyState.RightStickX = (int32)(rightStickPos.x * 128.0f * ControlsManager.m_rStickSensX);
+ 
+-		if (Abs(rightStickPos.y) > 0.3f)
+-			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f);
++		if (Abs(rightStickPos.y) > ControlsManager.m_rStickDeadzone)
++			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f * ControlsManager.m_rStickSensY);
+ 	}
+ 
+ 	_psHandleVibration();
+diff --git a/src/skel/win/win.cpp b/src/skel/win/win.cpp
+index 780cc0d4..198b3a1e 100644
+--- a/src/skel/win/win.cpp
++++ b/src/skel/win/win.cpp
+@@ -2786,17 +2786,17 @@ HRESULT CapturePad(RwInt32 padID)
+ 		
+ 		CPad *pad = CPad::GetPad(bs.padID);
+ 
+-		if ( Abs(leftStickPos.x)  > 0.3f )
+-			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f);
+-		
+-		if ( Abs(leftStickPos.y)  > 0.3f )
+-			pad->PCTempJoyState.LeftStickY	= (int32)(leftStickPos.y  * 128.0f);
+-		
+-		if ( Abs(rightStickPos.x) > 0.3f )
+-			pad->PCTempJoyState.RightStickX = (int32)(rightStickPos.x * 128.0f);
++		if (Abs(leftStickPos.x)  > ControlsManager.m_lStickDeadzone)
++			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f * ControlsManager.m_lStickSensX);
++
++		if (Abs(leftStickPos.y)  > ControlsManager.m_lStickDeadzone)
++			pad->PCTempJoyState.LeftStickY	= (int32)(leftStickPos.y  * 128.0f * ControlsManager.m_lStickSensY);
++
++		if (Abs(rightStickPos.x) > ControlsManager.m_rStickDeadzone)
++			pad->PCTempJoyState.RightStickX = (int32)(rightStickPos.x * 128.0f * ControlsManager.m_rStickSensX);
+ 
+-		if ( Abs(rightStickPos.y) > 0.3f )
+-			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f);
++		if (Abs(rightStickPos.y) > ControlsManager.m_rStickDeadzone)
++			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f * ControlsManager.m_rStickSensY);
+ 	}
+ 	
+ 	return S_OK;
+-- 
+2.56.1
+
+
+From b2d72bc570dfc6061df3ceccaf22b20065bd5f57 Mon Sep 17 00:00:00 2001
+From: Nosro <nosro@tutanota.com>
+Date: Thu, 12 Oct 2023 15:29:54 +0000
+Subject: [PATCH 04/11] Added an option to select game controller mapping
+
+(cherry picked from commit 797c76621ca2667a026e7cfd856e7bc9e5fb9be9)
+---
+ src/core/ControllerConfig.cpp | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/src/core/ControllerConfig.cpp b/src/core/ControllerConfig.cpp
+index 2274fe2e..e5c444ab 100644
+--- a/src/core/ControllerConfig.cpp
++++ b/src/core/ControllerConfig.cpp
+@@ -56,6 +56,16 @@ void CControllerConfigManager::MakeControllerActionsBlank()
+ int MapIdToButtonId(int mapId) {
+ 	switch (mapId) {
+ #ifdef LIBRW_SDL2
++#ifdef REVC_SNES_PAD
++		case SDL_CONTROLLER_BUTTON_B: // Cross
++			return 2;
++		case SDL_CONTROLLER_BUTTON_A: // Circle
++			return 1;
++		case SDL_CONTROLLER_BUTTON_Y: // Square
++			return 3;
++		case SDL_CONTROLLER_BUTTON_X: // Triangle
++			return 4;
++#else // Xbox pad mapping
+ 		case SDL_CONTROLLER_BUTTON_A: // Cross
+ 			return 2;
+ 		case SDL_CONTROLLER_BUTTON_B: // Circle
+@@ -64,6 +74,7 @@ int MapIdToButtonId(int mapId) {
+ 			return 3;
+ 		case SDL_CONTROLLER_BUTTON_Y: // Triangle
+ 			return 4;
++#endif
+ 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+ 			return 7;
+ 		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+@@ -90,6 +101,16 @@ int MapIdToButtonId(int mapId) {
+ 		case 16: // Right trigger
+ 			return 6;
+ #else
++#ifdef REVC_SNES_PAD
++		case GLFW_GAMEPAD_BUTTON_B: // Cross
++			return 2;
++		case GLFW_GAMEPAD_BUTTON_A: // Circle
++			return 1;
++		case GLFW_GAMEPAD_BUTTON_Y: // Square
++			return 3;
++		case GLFW_GAMEPAD_BUTTON_X: // Triangle
++			return 4;
++#else // Xbox pad mapping
+ 		case GLFW_GAMEPAD_BUTTON_A: // Cross
+ 			return 2;
+ 		case GLFW_GAMEPAD_BUTTON_B: // Circle
+@@ -98,6 +119,7 @@ int MapIdToButtonId(int mapId) {
+ 			return 3;
+ 		case GLFW_GAMEPAD_BUTTON_Y: // Triangle
+ 			return 4;
++#endif
+ 		case GLFW_GAMEPAD_BUTTON_LEFT_BUMPER:
+ 			return 7;
+ 		case GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER:
+-- 
+2.56.1
+
+
+From 9f233fb32e2b5a135d6cc067b9acbf920f77b1d7 Mon Sep 17 00:00:00 2001
+From: Nosro <nosro@tutanota.com>
+Date: Thu, 12 Oct 2023 16:51:39 +0000
+Subject: [PATCH 05/11] Fixed a button handling for-loop
+
+(cherry picked from commit cd5733ed4e3ea4223bc4d27d3cac9ba214dbdbdb)
+---
+ src/skel/events.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/skel/events.cpp b/src/skel/events.cpp
+index 87447819..b02c9604 100644
+--- a/src/skel/events.cpp
++++ b/src/skel/events.cpp
+@@ -774,11 +774,11 @@ HandlePadButtonUp(RsPadButtonStatus *padButtonStatus)
+ 	
+ 	ControlsManager.UpdateJoyButtonState(padNumber);
+ 	
+-	for ( int32 i = 1; i < _TODOCONST(16); i++ )
++	for ( int32 i = 0; i < _TODOCONST(16); i++ )
+ 	{
+ 		RsPadButtons btn = rsPADNULL;
+ 		if ( ControlsManager.m_aButtonStates[i] == FALSE )
+-			btn = (RsPadButtons)(i + 1); // bug ?, cycle begins from 1(not zero), 1+1==2==rsPADBUTTON2, so we skip rsPADBUTTON1, right ?
++			btn = (RsPadButtons)(i + 1);
+ 		
+ 		if ( FrontEndMenuManager.m_bMenuActive || bPadTwo || bCam )
+ 			ControlsManager.UpdateJoyInConfigMenus_ButtonUp(btn, padNumber);
+-- 
+2.56.1
+
+
+From 5c65cd54236a12b209bbf446e9a1bf5b9aec1f7b Mon Sep 17 00:00:00 2001
+From: Nosro <nosro@tutanota.com>
+Date: Fri, 13 Oct 2023 20:21:09 +0200
+Subject: [PATCH 06/11] Remap 'back' button to circle
+
+(cherry picked from commit 7a4b8e03143d56d96c27aa49081f4132a7170da9)
+---
+ src/core/config.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/config.h b/src/core/config.h
+index 0116c717..b7eb81c6 100644
+--- a/src/core/config.h
++++ b/src/core/config.h
+@@ -410,8 +410,8 @@ enum Config {
+ #	if defined(XINPUT) || defined(GTA_HANDHELD)
+ #		define GAMEPAD_MENU		// Add gamepad menu
+ #	endif
+-#	define TRIANGLE_BACK_BUTTON
+-//#	define CIRCLE_BACK_BUTTON
++//#	define TRIANGLE_BACK_BUTTON
++#	define CIRCLE_BACK_BUTTON
+ #define LEGACY_MENU_OPTIONS			// i.e. frame sync(vsync)
+ #define MUCH_SHORTER_OUTRO_SCREEN
+ // #define XBOX_MESSAGE_SCREEN			// Blue background, no "saved successfully press OK" screen etc.
+-- 
+2.56.1
+
+
+From da197dbd6d0b5ffb7dc98cf7ee797e8c65112944 Mon Sep 17 00:00:00 2001
+From: Nosro <nosro@tutanota.com>
+Date: Wed, 18 Oct 2023 18:12:17 +0200
+Subject: [PATCH 07/11] Store analog sticks sensitivity/deadzone settings
+
+(cherry picked from commit b9f0b23466ab4db76615cc2c761df9013a838184)
+---
+ src/core/re3.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/core/re3.cpp b/src/core/re3.cpp
+index 0bcfb2b1..35f31604 100644
+--- a/src/core/re3.cpp
++++ b/src/core/re3.cpp
+@@ -521,6 +521,12 @@ void SaveINIControllerSettings()
+ #endif
+ #endif
+ 	StoreIni("Controller", "PadButtonsInited", ControlsManager.ms_padButtonsInited);
++	StoreIni("Controller", "LeftStickSensX", ControlsManager.m_lStickSensX);
++	StoreIni("Controller", "LeftStickSensY", ControlsManager.m_lStickSensY);
++	StoreIni("Controller", "LeftStickDeadzone", ControlsManager.m_lStickDeadzone);
++	StoreIni("Controller", "RightStickSensX", ControlsManager.m_rStickSensX);
++	StoreIni("Controller", "RightStickSensY", ControlsManager.m_rStickSensY);
++	StoreIni("Controller", "RightStickDeadzone", ControlsManager.m_rStickDeadzone);
+ 
+ 	ini.write(cfg);
+ }
+-- 
+2.56.1
+
+
+From d72cb4cb97049aa0784c5e1bca717f5eaf7cfc55 Mon Sep 17 00:00:00 2001
+From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 21:24:01 +0800
+Subject: [PATCH 08/11] reVC: build with the librw Vulkan backend
+ (Polarrrris/librw-vulkan)
+
+Extend RW_OPENGL guards in postfx/custompipes to RW_VULKAN and use
+im2DRenderIndexedPrimitiveCustom for screen droplets, as on re3's vulkan branch.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 3d5076cbe123431f7ee83c7e3844644d8f9c67b2)
+---
+ src/core/config.h             |  2 +-
+ src/extras/custompipes.cpp    |  2 +-
+ src/extras/custompipes_gl.cpp |  2 +-
+ src/extras/postfx.cpp         | 14 +++++++-------
+ src/extras/screendroplets.cpp | 25 ++++++++++++++++++++++++-
+ 5 files changed, 34 insertions(+), 11 deletions(-)
+
+diff --git a/src/core/config.h b/src/core/config.h
+index b7eb81c6..61e08dde 100644
+--- a/src/core/config.h
++++ b/src/core/config.h
+@@ -354,7 +354,7 @@ enum Config {
+ #define DISABLE_VSYNC_ON_TEXTURE_CONVERSION // make texture conversion work faster by disabling vsync
+ #define ANISOTROPIC_FILTERING	// set all textures to max anisotropic filtering
+ //#define USE_TEXTURE_POOL
+-#ifdef LIBRW
++#if defined LIBRW
+ #define EXTENDED_COLOURFILTER		// more options for colour filter (replaces mblur)
+ #define EXTENDED_PIPELINES		// custom render pipelines (includes Neo)
+ #define SCREEN_DROPLETS			// neo water droplets
+diff --git a/src/extras/custompipes.cpp b/src/extras/custompipes.cpp
+index a874343d..95a609fc 100644
+--- a/src/extras/custompipes.cpp
++++ b/src/extras/custompipes.cpp
+@@ -504,7 +504,7 @@ CustomPipeShutdown(void)
+ void
+ CustomPipeRegister(void)
+ {
+-#ifdef RW_OPENGL
++#if defined(RW_OPENGL) || defined(RW_VULKAN)
+ 	CustomPipeRegisterGL();
+ #endif
+ 
+diff --git a/src/extras/custompipes_gl.cpp b/src/extras/custompipes_gl.cpp
+index 0860d59e..ae31ef69 100644
+--- a/src/extras/custompipes_gl.cpp
++++ b/src/extras/custompipes_gl.cpp
+@@ -1,6 +1,6 @@
+ #include "common.h"
+ 
+-#ifdef RW_OPENGL
++#if defined(RW_OPENGL) || defined(RW_VULKAN)
+ #ifdef EXTENDED_PIPELINES
+ 
+ #include "rpmatfx.h"
+diff --git a/src/extras/postfx.cpp b/src/extras/postfx.cpp
+index 84c1d059..715c127f 100644
+--- a/src/extras/postfx.cpp
++++ b/src/extras/postfx.cpp
+@@ -30,7 +30,7 @@ static RwImVertexIndex BlurIndex[18] = { 0, 1, 2, 0, 2, 3,  4, 5, 6, 4, 6, 7,  8
+ void *colourfilterLCS_PS;
+ void *contrast_PS;
+ #endif
+-#ifdef RW_OPENGL
++#if defined(RW_OPENGL) || defined(RW_VULKAN)
+ int32 u_blurcolor;
+ int32 u_contrastAdd;
+ int32 u_contrastMult;
+@@ -41,7 +41,7 @@ rw::gl3::Shader *contrast;
+ void
+ CPostFX::InitOnce(void)
+ {
+-#ifdef RW_OPENGL
++#if defined(RW_OPENGL) || defined(RW_VULKAN)
+ 	u_blurcolor = rw::gl3::registerUniform("u_blurcolor");
+ 	u_contrastAdd = rw::gl3::registerUniform("u_contrastAdd");
+ 	u_contrastMult = rw::gl3::registerUniform("u_contrastMult");
+@@ -153,7 +153,7 @@ CPostFX::Open(RwCamera *cam)
+ #include "shaders/obj/contrastPS.inc"
+ 	contrast_PS = rw::d3d::createPixelShader(contrastPS_cso);
+ #endif
+-#ifdef RW_OPENGL
++#if defined(RW_OPENGL) || defined(RW_VULKAN)
+ 	using namespace rw::gl3;
+ 
+ 	{
+@@ -198,7 +198,7 @@ CPostFX::Close(void)
+ 		contrast_PS = nil;
+ 	}
+ #endif
+-#ifdef RW_OPENGL
++#if defined(RW_OPENGL) || defined(RW_VULKAN)
+ 	if(colourFilterLCS){
+ 		colourFilterLCS->destroy();
+ 		colourFilterLCS = nil;
+@@ -320,7 +320,7 @@ CPostFX::RenderOverlayShader(RwCamera *cam, int32 r, int32 g, int32 b, int32 a)
+ 
+ 		rw::d3d::im2dOverridePS = contrast_PS;
+ #endif
+-#ifdef RW_OPENGL
++#if defined(RW_OPENGL) || defined(RW_VULKAN)
+ 		rw::gl3::im2dOverrideShader = contrast;
+ 		contrast->use();
+ 		glUniform3fv(contrast->uniformLocations[u_contrastMult], 1, mult);
+@@ -337,7 +337,7 @@ CPostFX::RenderOverlayShader(RwCamera *cam, int32 r, int32 g, int32 b, int32 a)
+ 		rw::d3d::d3ddevice->SetPixelShaderConstantF(10, blurcolors, 1);
+ 		rw::d3d::im2dOverridePS = colourfilterLCS_PS;
+ #endif
+-#ifdef RW_OPENGL
++#if defined(RW_OPENGL) || defined(RW_VULKAN)
+ 		rw::gl3::im2dOverrideShader = colourFilterLCS;
+ 		colourFilterLCS->use();
+ 		glUniform4fv(colourFilterLCS->uniformLocations[u_blurcolor], 1, blurcolors);
+@@ -347,7 +347,7 @@ CPostFX::RenderOverlayShader(RwCamera *cam, int32 r, int32 g, int32 b, int32 a)
+ #ifdef RW_D3D9
+ 	rw::d3d::im2dOverridePS = nil;
+ #endif
+-#ifdef RW_OPENGL
++#if defined(RW_OPENGL) || defined(RW_VULKAN)
+ 	rw::gl3::im2dOverrideShader = nil;
+ #endif
+ }
+diff --git a/src/extras/screendroplets.cpp b/src/extras/screendroplets.cpp
+index cc86808f..e44823ca 100644
+--- a/src/extras/screendroplets.cpp
++++ b/src/extras/screendroplets.cpp
+@@ -705,7 +705,30 @@ RenderIndexedPrimitive_UV2(RwPrimitiveType primType, Im2DVertexUV2 *vertices, Rw
+ }
+ #endif
+ 
+-#ifdef RW_GL3
++#if defined RW_GL3 && defined RW_VULKAN
++// librw's Vulkan backend streams the vertices itself
++static rw::gl3::AttribDesc im2d_UV2_attribDesc[4] = {
++	{ rw::gl3::ATTRIB_POS,        rw::gl3::ATTRIBTYPE_FLOAT, false, 4,
++		sizeof(Im2DVertexUV2), 0 },
++	{ rw::gl3::ATTRIB_COLOR,      rw::gl3::ATTRIBTYPE_UBYTE, true,  4,
++		sizeof(Im2DVertexUV2), offsetof(Im2DVertexUV2, r) },
++	{ rw::gl3::ATTRIB_TEXCOORDS0, rw::gl3::ATTRIBTYPE_FLOAT, false, 2,
++		sizeof(Im2DVertexUV2), offsetof(Im2DVertexUV2, u) },
++	{ rw::gl3::ATTRIB_TEXCOORDS1, rw::gl3::ATTRIBTYPE_FLOAT, false, 2,
++		sizeof(Im2DVertexUV2), offsetof(Im2DVertexUV2, u2) }
++};
++
++void openim2d_uv2(void) {}
++void closeim2d_uv2(void) {}
++
++void
++RenderIndexedPrimitive_UV2(RwPrimitiveType primType, Im2DVertexUV2 *vertices, RwInt32 numVertices, RwImVertexIndex *indices, RwInt32 numIndices)
++{
++	assert(rw::gl3::im2dOverrideShader);
++	rw::gl3::im2DRenderIndexedPrimitiveCustom((rw::PrimitiveType)primType, im2d_UV2_attribDesc, 4,
++		vertices, numVertices, indices, numIndices);
++}
++#elif defined RW_GL3
+ // different than im2d
+ #define NUMINDICES 1024
+ #define NUMVERTICES 1024
+-- 
+2.56.1
+
+
+From 531e547117914b78d1cc978990895783c5c42968 Mon Sep 17 00:00:00 2001
+From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 21:55:46 +0800
+Subject: [PATCH 09/11] sdl2: exit with an error when the renderer can't start
+
+So a launcher can tell a failed start (e.g. no Vulkan driver) from a normal quit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit d0cee5c17f9780a3472dab76cc5e215999991cf6)
+---
+ src/skel/sdl2/sdl2.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/skel/sdl2/sdl2.cpp b/src/skel/sdl2/sdl2.cpp
+index 920dbf9a..ac724b63 100644
+--- a/src/skel/sdl2/sdl2.cpp
++++ b/src/skel/sdl2/sdl2.cpp
+@@ -1340,7 +1340,7 @@ main(int argc, char *argv[])
+ 	{
+ 		RsEventHandler(rsTERMINATE, nil);
+ 
+-		return 0;
++		return 1;
+ 	}
+ 
+ 	psPostRWinit();
+-- 
+2.56.1
+
+
+From 54c1c6645edca3f859a77913991a7de29bf203a8 Mon Sep 17 00:00:00 2001
+From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 22:28:20 +0800
+Subject: [PATCH 10/11] reLCS: SDL2 skeleton and CMake build
+
+- sdl2.cpp: LCS's gta_lcs.set, sceelee loading screen and load flow,
+  as in the GLFW skeleton
+- CMake from reVC (miami-sdl2): reLCS/RELCS names, the PS3 skeleton
+  left out of the sources
+- RELCS_SNES_PAD
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt                           | 105 +++++++++
+ cmake/FindMilesSDK.cmake                 |  34 +++
+ cmake/FindSndFile.cmake                  |  67 ++++++
+ cmake/Findmpg123.cmake                   |  38 +++
+ cmake/Findopusfile.cmake                 |  64 +++++
+ cmake/GetGitRevisionDescription.cmake    | 284 +++++++++++++++++++++++
+ cmake/GetGitRevisionDescription.cmake.in |  43 ++++
+ cmake/nx/NXFunctions.cmake               |  38 +++
+ src/CMakeLists.txt                       |   3 +-
+ src/core/ControllerConfig.cpp            |   4 +-
+ src/skel/sdl2/sdl2.cpp                   |  12 +-
+ 11 files changed, 683 insertions(+), 9 deletions(-)
+ create mode 100644 CMakeLists.txt
+ create mode 100644 cmake/FindMilesSDK.cmake
+ create mode 100644 cmake/FindSndFile.cmake
+ create mode 100644 cmake/Findmpg123.cmake
+ create mode 100644 cmake/Findopusfile.cmake
+ create mode 100644 cmake/GetGitRevisionDescription.cmake
+ create mode 100644 cmake/GetGitRevisionDescription.cmake.in
+ create mode 100644 cmake/nx/NXFunctions.cmake
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+new file mode 100644
+index 00000000..f72eac70
+--- /dev/null
++++ b/CMakeLists.txt
+@@ -0,0 +1,105 @@
++cmake_minimum_required(VERSION 3.14)
++
++set(EXECUTABLE reLCS)
++set(PROJECT RELCS)
++
++project(${EXECUTABLE} C CXX)
++set(${PROJECT}_AUTHOR "${PROJECT} Team")
++list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
++
++include(GetGitRevisionDescription)
++get_git_head_revision(GIT_REFSPEC GIT_SHA1 "ALLOW_LOOKING_ABOVE_CMAKE_SOURCE_DIR")
++message(STATUS "Building ${CMAKE_PROJECT_NAME} GIT SHA1: ${GIT_SHA1}")
++
++
++if(NINTENDO_SWITCH)
++    list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake/nx")
++    include(NXFunctions)
++endif()
++
++if(NOT COMMAND reLCS_platform_target)
++    function(reLCS_platform_target)
++    endfunction()
++endif()
++
++if(WIN32)
++    set(${PROJECT}_AUDIOS "OAL" "MSS")
++else()
++    set(${PROJECT}_AUDIOS "OAL")
++endif()
++
++set(${PROJECT}_AUDIO "OAL" CACHE STRING "Audio")
++
++option(${PROJECT}_WITH_OPUS "Build ${EXECUTABLE} with opus support" OFF)
++option(${PROJECT}_WITH_LIBSNDFILE "Build ${EXECUTABLE} with libsndfile (instead of internal decoder)" OFF)
++
++option(${PROJECT}_SNES_PAD "Map game controller buttons to match SNES gamepad" OFF)
++if(${PROJECT}_SNES_PAD)
++	add_compile_definitions(${PROJECT}_SNES_PAD)
++endif()
++
++set_property(CACHE ${PROJECT}_AUDIO PROPERTY STRINGS ${${PROJECT}_AUDIOS})
++message(STATUS "${PROJECT}_AUDIO = ${${PROJECT}_AUDIO} (choices=${${PROJECT}_AUDIOS})")
++set("${PROJECT}_AUDIO_${${PROJECT}_AUDIO}" ON)
++if(NOT ${PROJECT}_AUDIO IN_LIST ${PROJECT}_AUDIOS)
++    message(FATAL_ERROR "Illegal ${PROJECT}_AUDIO=${${PROJECT}_AUDIO}")
++endif()
++
++option(${PROJECT}_VENDORED_LIBRW "Use vendored librw" ON)
++if(${PROJECT}_VENDORED_LIBRW)
++    add_subdirectory(vendor/librw)
++else()
++    find_package(librw REQUIRED)
++endif()
++add_subdirectory(src)
++
++if(${PROJECT}_INSTALL)
++    install(DIRECTORY gamefiles/ DESTINATION ".")
++    if(LIBRW_PLATFORM_NULL)
++        set(platform "-null")
++    elseif(LIBRW_PLATFORM_PS2)
++        set(platform "-ps2")
++    elseif(LIBRW_PLATFORM_GL3)
++        if(LIBRW_GL3_GFXLIB STREQUAL "GLFW")
++            set(platform "-gl3-glfw")
++        else()
++            set(platform "-gl3-sdl2")
++        endif()
++    elseif(LIBRW_PLATFORM_D3D9)
++        set(platform "-d3d9")
++    endif()
++    if(${PROJECT}_AUDIO_OAL)
++        set(audio "-oal")
++    elseif(${PROJECT}_AUDIO_MSS)
++        set(audio "-mss")
++    endif()
++    if(${PROJECT}_WITH_OPUS)
++        set(audio "${audio}-opus")
++    endif()
++    if(NOT LIBRW_PLATFORM_PS2)
++        if(WIN32)
++            set(os "-win")
++        elseif(APPLE)
++            set(os "-apple")
++        elseif(UNIX)
++            set(os "-linux")
++        elseif(NINTENDO_SWITCH)
++            set(os "-switch")
++        else()
++            set(compiler "-UNK")
++            message(WARNING "Unknown os. Created cpack package will be wrong. (override using cpack -P)")
++        endif()
++    endif()
++
++    set(CPACK_PACKAGE_NAME "${PROJECT_NAME}${platform}${audio}${os}${compiler}")
++    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "GTA III reversed")
++    set(CPACK_PACKAGE_VENDOR "GTAModding")
++    # FIXME: missing license (https://github.com/GTAmodding/re3/issues/794)
++    # set(CPACK_PACKAGE_DESCRIPTION_FILE "${PROJECT_SOURCE_DIR}/LICENSE")
++    # set(CPACK_RESOURCE_FILE_LICENSE "${PROJECT_SOURCE_DIR}/LICENSE")
++    set(CPACK_PACKAGE_INSTALL_DIRECTORY "${CPACK_PACKAGE_NAME}")
++    set(CPACK_SOURCE_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}")
++    set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}")
++    set(CPACK_GENERATOR "TXZ")
++    include(CPack)
++endif()
+diff --git a/cmake/FindMilesSDK.cmake b/cmake/FindMilesSDK.cmake
+new file mode 100644
+index 00000000..dcf4da33
+--- /dev/null
++++ b/cmake/FindMilesSDK.cmake
+@@ -0,0 +1,34 @@
++# - Find Miles SDK
++# Find the Miles SDK header + import library
++#
++#  MilesSDK_INCLUDE_DIR - Where to find mss.h
++#  MilesSDK_LIBRARIES   - List of libraries when using MilesSDK.
++#  MilesSDK_FOUND       - True if Miles SDK found.
++#  MilesSDK::MilesSDK   - Imported library of Miles SDK
++
++find_path(MilesSDK_INCLUDE_DIR mss.h
++    PATHS "${MilesSDK_DIR}"
++    PATH_SUFFIXES include
++)
++
++if(CMAKE_SIZEOF_VOID_P EQUAL 8)
++    set(_miles_sdk_libname mss64)
++else()
++    set(_miles_sdk_libname mss32)
++endif()
++
++find_library(MilesSDK_LIBRARIES NAMES ${_miles_sdk_libname}
++    PATHS "${MilesSDK_DIR}"
++    PATH_SUFFIXES lib
++)
++
++include(FindPackageHandleStandardArgs)
++find_package_handle_standard_args(MilesSDK DEFAULT_MSG MilesSDK_LIBRARIES MilesSDK_INCLUDE_DIR)
++
++if(NOT TARGET MilesSDK::MilesSDK)
++    add_library(MilesSDK::MilesSDK UNKNOWN IMPORTED)
++    set_target_properties(MilesSDK::MilesSDK PROPERTIES
++        IMPORTED_LOCATION "${MilesSDK_LIBRARIES}"
++        INTERFACE_INCLUDE_DIRECTORIES "${MilesSDK_INCLUDE_DIR}"
++    )
++endif()
+diff --git a/cmake/FindSndFile.cmake b/cmake/FindSndFile.cmake
+new file mode 100644
+index 00000000..5381af48
+--- /dev/null
++++ b/cmake/FindSndFile.cmake
+@@ -0,0 +1,67 @@
++# Found on http://hg.kvats.net
++#
++# - Try to find libsndfile
++# 
++# Once done this will define
++#
++#  SNDFILE_FOUND        - system has libsndfile
++#  SNDFILE_INCLUDE_DIRS - the libsndfile include directory
++#  SNDFILE_LIBRARIES    - Link these to use libsndfile
++#  SNDFILE_CFLAGS       - Compile options to use libsndfile
++#  SndFile::SndFile     - Imported library of libsndfile
++#
++#  Copyright (C) 2006  Wengo
++#
++#  Redistribution and use is allowed according to the terms of the New
++#  BSD license.
++#  For details see the accompanying COPYING-CMAKE-SCRIPTS file.
++#
++
++find_package(PkgConfig QUIET)
++if(PKG_CONFIG_FOUND)
++    pkg_search_module(PKG_SNDFILE "sndfile")
++endif()
++
++find_path(SNDFILE_INCLUDE_DIR
++    NAMES
++        sndfile.h
++    HINTS
++        ${PKG_SNDFILE_INCLUDE_DIRS}
++    PATHS
++        /usr/include
++        /usr/local/include
++        /opt/local/include
++        /sw/include
++    )
++
++find_library(SNDFILE_LIBRARY
++    NAMES
++        sndfile
++    HINTS
++        ${PKG_SNDFILE_LIBRARIES}
++    PATHS
++        /usr/lib
++        /usr/local/lib
++        /opt/local/lib
++        /sw/lib
++)
++
++set(SNDFILE_CFLAGS "${PKG_SNDFILE_CFLAGS_OTHER}" CACHE STRING "CFLAGS of libsndfile")
++
++set(SNDFILE_INCLUDE_DIRS "${SNDFILE_INCLUDE_DIR}")
++set(SNDFILE_LIBRARIES "${SNDFILE_LIBRARY}")
++
++if(SNDFILE_INCLUDE_DIRS AND SNDFILE_LIBRARIES)
++    set(SNDFILE_FOUND TRUE)
++endif()
++
++include(FindPackageHandleStandardArgs)
++find_package_handle_standard_args(SndFile DEFAULT_MSG SNDFILE_INCLUDE_DIRS SNDFILE_LIBRARIES)
++
++if(NOT TARGET SndFile::SndFile)
++    add_library(__SndFile INTERFACE)
++    target_compile_options(__SndFile INTERFACE ${SNDFILE_CFLAGS})
++    target_include_directories(__SndFile INTERFACE ${SNDFILE_INCLUDE_DIRS})
++    target_link_libraries(__SndFile INTERFACE ${SNDFILE_LIBRARIES})
++    add_library(SndFile::SndFile ALIAS __SndFile)
++endif()
+diff --git a/cmake/Findmpg123.cmake b/cmake/Findmpg123.cmake
+new file mode 100644
+index 00000000..aa59ad82
+--- /dev/null
++++ b/cmake/Findmpg123.cmake
+@@ -0,0 +1,38 @@
++# - Find mpg123
++# Find the native mpg123 includes and library
++#
++#  mpg123_INCLUDE_DIR - Where to find mpg123.h
++#  mpg123_LIBRARIES   - List of libraries when using mpg123.
++#  mpg123_CFLAGS      - Compile options to use mpg123
++#  mpg123_FOUND       - True if mpg123 found.
++#  MPG123::libmpg123  - Imported library of libmpg123
++
++find_package(PkgConfig QUIET)
++if(PKG_CONFIG_FOUND)
++    pkg_search_module(PKG_MPG123 mpg123)
++endif()
++
++find_path(mpg123_INCLUDE_DIR mpg123.h
++    HINTS ${PKG_MPG123_INCLUDE_DIRS}
++    PATHS "${mpg123_DIR}"
++    PATH_SUFFIXES include
++)
++
++find_library(mpg123_LIBRARIES NAMES mpg123 mpg123-0 libmpg123-0
++    HINTS ${PKG_MPG123_LIBRARIES}
++    PATHS "${mpg123_DIR}"
++    PATH_SUFFIXES lib
++)
++
++set(mpg123_CFLAGS "${PKG_MPG123_CFLAGS_OTHER}" CACHE STRING "CFLAGS of mpg123")
++
++include(FindPackageHandleStandardArgs)
++find_package_handle_standard_args(mpg123 DEFAULT_MSG mpg123_LIBRARIES mpg123_INCLUDE_DIR)
++
++if(NOT TARGET MPG123::libmpg123)
++    add_library(__libmpg123 INTERFACE)
++    target_compile_options(__libmpg123 INTERFACE ${mpg123_CFLAGS})
++    target_include_directories(__libmpg123 INTERFACE ${mpg123_INCLUDE_DIR})
++    target_link_libraries(__libmpg123 INTERFACE ${mpg123_LIBRARIES})
++    add_library(MPG123::libmpg123 ALIAS __libmpg123)
++endif()
+diff --git a/cmake/Findopusfile.cmake b/cmake/Findopusfile.cmake
+new file mode 100644
+index 00000000..faae7645
+--- /dev/null
++++ b/cmake/Findopusfile.cmake
+@@ -0,0 +1,64 @@
++# - Try to find opusfile
++# 
++# Once done this will define
++#
++#  OPUSFILE_FOUND        - system has opusfile
++#  OPUSFILE_INCLUDE_DIRS - the opusfile include directories
++#  OPUSFILE_LIBRARIES    - Link these to use opusfile
++#  OPUSFILE_CFLAGS       - Compile options to use opusfile
++#  opusfile::opusfile    - Imported library of opusfile
++#
++
++# FIXME: opusfile does not ship an official opusfile cmake script,
++# rename this file/variables/target when/if it has.
++
++find_package(PkgConfig QUIET)
++if(PKG_CONFIG_FOUND)
++    pkg_search_module(PKG_OPUSFILE "opusfile")
++endif()
++
++find_path(OPUSFILE_INCLUDE_DIR
++    NAMES
++        opusfile.h
++    PATH_SUFFIXES
++        opusfile
++    HINTS
++        ${PKG_OPUSFILE_INCLUDE_DIRS}
++    PATHS
++        /usr/include
++        /usr/local/include
++        /opt/local/include
++        /sw/include
++    )
++
++find_library(OPUSFILE_LIBRARY
++    NAMES
++        opusfile
++    HINTS
++        ${PKG_OPUSFILE_LIBRARIES}
++    PATHS
++        /usr/lib
++        /usr/local/lib
++        /opt/local/lib
++        /sw/lib
++)
++
++set(OPUSFILE_CFLAGS "${PKG_OPUSFILE_CFLAGS_OTHER}" CACHE STRING "CFLAGS of opusfile")
++
++set(OPUSFILE_INCLUDE_DIRS "${OPUSFILE_INCLUDE_DIR}")
++set(OPUSFILE_LIBRARIES "${OPUSFILE_LIBRARY}")
++
++if (OPUSFILE_INCLUDE_DIRS AND OPUSFILE_LIBRARIES)
++set(OPUSFILE_FOUND TRUE)
++endif (OPUSFILE_INCLUDE_DIRS AND OPUSFILE_LIBRARIES)
++
++include(FindPackageHandleStandardArgs)
++find_package_handle_standard_args(opusfile DEFAULT_MSG OPUSFILE_INCLUDE_DIRS OPUSFILE_LIBRARIES)
++
++if(NOT TARGET opusfile::opusfile)
++    add_library(__opusfile INTERFACE)
++    target_compile_options(__opusfile INTERFACE ${OPUSFILE_CFLAGS})
++    target_include_directories(__opusfile INTERFACE ${OPUSFILE_INCLUDE_DIRS})
++    target_link_libraries(__opusfile INTERFACE ${OPUSFILE_LIBRARIES})
++    add_library(opusfile::opusfile ALIAS __opusfile)
++endif()
+diff --git a/cmake/GetGitRevisionDescription.cmake b/cmake/GetGitRevisionDescription.cmake
+new file mode 100644
+index 00000000..87f691ad
+--- /dev/null
++++ b/cmake/GetGitRevisionDescription.cmake
+@@ -0,0 +1,284 @@
++# - Returns a version string from Git
++#
++# These functions force a re-configure on each git commit so that you can
++# trust the values of the variables in your build system.
++#
++#  get_git_head_revision(<refspecvar> <hashvar> [ALLOW_LOOKING_ABOVE_CMAKE_SOURCE_DIR])
++#
++# Returns the refspec and sha hash of the current head revision
++#
++#  git_describe(<var> [<additional arguments to git describe> ...])
++#
++# Returns the results of git describe on the source tree, and adjusting
++# the output so that it tests false if an error occurs.
++#
++#  git_describe_working_tree(<var> [<additional arguments to git describe> ...])
++#
++# Returns the results of git describe on the working tree (--dirty option),
++# and adjusting the output so that it tests false if an error occurs.
++#
++#  git_get_exact_tag(<var> [<additional arguments to git describe> ...])
++#
++# Returns the results of git describe --exact-match on the source tree,
++# and adjusting the output so that it tests false if there was no exact
++# matching tag.
++#
++#  git_local_changes(<var>)
++#
++# Returns either "CLEAN" or "DIRTY" with respect to uncommitted changes.
++# Uses the return code of "git diff-index --quiet HEAD --".
++# Does not regard untracked files.
++#
++# Requires CMake 2.6 or newer (uses the 'function' command)
++#
++# Original Author:
++# 2009-2020 Ryan Pavlik <ryan.pavlik@gmail.com> <abiryan@ryand.net>
++# http://academic.cleardefinition.com
++#
++# Copyright 2009-2013, Iowa State University.
++# Copyright 2013-2020, Ryan Pavlik
++# Copyright 2013-2020, Contributors
++# SPDX-License-Identifier: BSL-1.0
++# Distributed under the Boost Software License, Version 1.0.
++# (See accompanying file LICENSE_1_0.txt or copy at
++# http://www.boost.org/LICENSE_1_0.txt)
++
++if(__get_git_revision_description)
++    return()
++endif()
++set(__get_git_revision_description YES)
++
++# We must run the following at "include" time, not at function call time,
++# to find the path to this module rather than the path to a calling list file
++get_filename_component(_gitdescmoddir ${CMAKE_CURRENT_LIST_FILE} PATH)
++
++# Function _git_find_closest_git_dir finds the next closest .git directory
++# that is part of any directory in the path defined by _start_dir.
++# The result is returned in the parent scope variable whose name is passed
++# as variable _git_dir_var. If no .git directory can be found, the
++# function returns an empty string via _git_dir_var.
++#
++# Example: Given a path C:/bla/foo/bar and assuming C:/bla/.git exists and
++# neither foo nor bar contain a file/directory .git. This wil return
++# C:/bla/.git
++#
++function(_git_find_closest_git_dir _start_dir _git_dir_var)
++    set(cur_dir "${_start_dir}")
++    set(git_dir "${_start_dir}/.git")
++    while(NOT EXISTS "${git_dir}")
++        # .git dir not found, search parent directories
++        set(git_previous_parent "${cur_dir}")
++        get_filename_component(cur_dir ${cur_dir} DIRECTORY)
++        if(cur_dir STREQUAL git_previous_parent)
++            # We have reached the root directory, we are not in git
++            set(${_git_dir_var}
++                ""
++                PARENT_SCOPE)
++            return()
++        endif()
++        set(git_dir "${cur_dir}/.git")
++    endwhile()
++    set(${_git_dir_var}
++        "${git_dir}"
++        PARENT_SCOPE)
++endfunction()
++
++function(get_git_head_revision _refspecvar _hashvar)
++    _git_find_closest_git_dir("${CMAKE_CURRENT_SOURCE_DIR}" GIT_DIR)
++
++    if("${ARGN}" STREQUAL "ALLOW_LOOKING_ABOVE_CMAKE_SOURCE_DIR")
++        set(ALLOW_LOOKING_ABOVE_CMAKE_SOURCE_DIR TRUE)
++    else()
++        set(ALLOW_LOOKING_ABOVE_CMAKE_SOURCE_DIR FALSE)
++    endif()
++    if(NOT "${GIT_DIR}" STREQUAL "")
++        file(RELATIVE_PATH _relative_to_source_dir "${CMAKE_SOURCE_DIR}"
++             "${GIT_DIR}")
++        if("${_relative_to_source_dir}" MATCHES "[.][.]" AND NOT ALLOW_LOOKING_ABOVE_CMAKE_SOURCE_DIR)
++            # We've gone above the CMake root dir.
++            set(GIT_DIR "")
++        endif()
++    endif()
++    if("${GIT_DIR}" STREQUAL "")
++        set(${_refspecvar}
++            "GITDIR-NOTFOUND"
++            PARENT_SCOPE)
++        set(${_hashvar}
++            "GITDIR-NOTFOUND"
++            PARENT_SCOPE)
++        return()
++    endif()
++
++    # Check if the current source dir is a git submodule or a worktree.
++    # In both cases .git is a file instead of a directory.
++    #
++    if(NOT IS_DIRECTORY ${GIT_DIR})
++        # The following git command will return a non empty string that
++        # points to the super project working tree if the current
++        # source dir is inside a git submodule.
++        # Otherwise the command will return an empty string.
++        #
++        execute_process(
++            COMMAND "${GIT_EXECUTABLE}" rev-parse
++                    --show-superproject-working-tree
++            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
++            OUTPUT_VARIABLE out
++            ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
++        if(NOT "${out}" STREQUAL "")
++            # If out is empty, GIT_DIR/CMAKE_CURRENT_SOURCE_DIR is in a submodule
++            file(READ ${GIT_DIR} submodule)
++            string(REGEX REPLACE "gitdir: (.*)$" "\\1" GIT_DIR_RELATIVE
++                                 ${submodule})
++            string(STRIP ${GIT_DIR_RELATIVE} GIT_DIR_RELATIVE)
++            get_filename_component(SUBMODULE_DIR ${GIT_DIR} PATH)
++            get_filename_component(GIT_DIR ${SUBMODULE_DIR}/${GIT_DIR_RELATIVE}
++                                   ABSOLUTE)
++            set(HEAD_SOURCE_FILE "${GIT_DIR}/HEAD")
++        else()
++            # GIT_DIR/CMAKE_CURRENT_SOURCE_DIR is in a worktree
++            file(READ ${GIT_DIR} worktree_ref)
++            # The .git directory contains a path to the worktree information directory
++            # inside the parent git repo of the worktree.
++            #
++            string(REGEX REPLACE "gitdir: (.*)$" "\\1" git_worktree_dir
++                                 ${worktree_ref})
++            string(STRIP ${git_worktree_dir} git_worktree_dir)
++            _git_find_closest_git_dir("${git_worktree_dir}" GIT_DIR)
++            set(HEAD_SOURCE_FILE "${git_worktree_dir}/HEAD")
++        endif()
++    else()
++        set(HEAD_SOURCE_FILE "${GIT_DIR}/HEAD")
++    endif()
++    set(GIT_DATA "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/git-data")
++    if(NOT EXISTS "${GIT_DATA}")
++        file(MAKE_DIRECTORY "${GIT_DATA}")
++    endif()
++
++    if(NOT EXISTS "${HEAD_SOURCE_FILE}")
++        return()
++    endif()
++    set(HEAD_FILE "${GIT_DATA}/HEAD")
++    configure_file("${HEAD_SOURCE_FILE}" "${HEAD_FILE}" COPYONLY)
++
++    configure_file("${_gitdescmoddir}/GetGitRevisionDescription.cmake.in"
++                   "${GIT_DATA}/grabRef.cmake" @ONLY)
++    include("${GIT_DATA}/grabRef.cmake")
++
++    set(${_refspecvar}
++        "${HEAD_REF}"
++        PARENT_SCOPE)
++    set(${_hashvar}
++        "${HEAD_HASH}"
++        PARENT_SCOPE)
++endfunction()
++
++function(git_describe _var)
++    if(NOT GIT_FOUND)
++        find_package(Git QUIET)
++    endif()
++    get_git_head_revision(refspec hash)
++    if(NOT GIT_FOUND)
++        set(${_var}
++            "GIT-NOTFOUND"
++            PARENT_SCOPE)
++        return()
++    endif()
++    if(NOT hash)
++        set(${_var}
++            "HEAD-HASH-NOTFOUND"
++            PARENT_SCOPE)
++        return()
++    endif()
++
++    # TODO sanitize
++    #if((${ARGN}" MATCHES "&&") OR
++    #	(ARGN MATCHES "||") OR
++    #	(ARGN MATCHES "\\;"))
++    #	message("Please report the following error to the project!")
++    #	message(FATAL_ERROR "Looks like someone's doing something nefarious with git_describe! Passed arguments ${ARGN}")
++    #endif()
++
++    #message(STATUS "Arguments to execute_process: ${ARGN}")
++
++    execute_process(
++        COMMAND "${GIT_EXECUTABLE}" describe --tags --always ${hash} ${ARGN}
++        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
++        RESULT_VARIABLE res
++        OUTPUT_VARIABLE out
++        ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
++    if(NOT res EQUAL 0)
++        set(out "${out}-${res}-NOTFOUND")
++    endif()
++
++    set(${_var}
++        "${out}"
++        PARENT_SCOPE)
++endfunction()
++
++function(git_describe_working_tree _var)
++    if(NOT GIT_FOUND)
++        find_package(Git QUIET)
++    endif()
++    if(NOT GIT_FOUND)
++        set(${_var}
++            "GIT-NOTFOUND"
++            PARENT_SCOPE)
++        return()
++    endif()
++
++    execute_process(
++        COMMAND "${GIT_EXECUTABLE}" describe --dirty ${ARGN}
++        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
++        RESULT_VARIABLE res
++        OUTPUT_VARIABLE out
++        ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
++    if(NOT res EQUAL 0)
++        set(out "${out}-${res}-NOTFOUND")
++    endif()
++
++    set(${_var}
++        "${out}"
++        PARENT_SCOPE)
++endfunction()
++
++function(git_get_exact_tag _var)
++    git_describe(out --exact-match ${ARGN})
++    set(${_var}
++        "${out}"
++        PARENT_SCOPE)
++endfunction()
++
++function(git_local_changes _var)
++    if(NOT GIT_FOUND)
++        find_package(Git QUIET)
++    endif()
++    get_git_head_revision(refspec hash)
++    if(NOT GIT_FOUND)
++        set(${_var}
++            "GIT-NOTFOUND"
++            PARENT_SCOPE)
++        return()
++    endif()
++    if(NOT hash)
++        set(${_var}
++            "HEAD-HASH-NOTFOUND"
++            PARENT_SCOPE)
++        return()
++    endif()
++
++    execute_process(
++        COMMAND "${GIT_EXECUTABLE}" diff-index --quiet HEAD --
++        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
++        RESULT_VARIABLE res
++        OUTPUT_VARIABLE out
++        ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
++    if(res EQUAL 0)
++        set(${_var}
++            "CLEAN"
++            PARENT_SCOPE)
++    else()
++        set(${_var}
++            "DIRTY"
++            PARENT_SCOPE)
++    endif()
++endfunction()
+diff --git a/cmake/GetGitRevisionDescription.cmake.in b/cmake/GetGitRevisionDescription.cmake.in
+new file mode 100644
+index 00000000..116efc4e
+--- /dev/null
++++ b/cmake/GetGitRevisionDescription.cmake.in
+@@ -0,0 +1,43 @@
++#
++# Internal file for GetGitRevisionDescription.cmake
++#
++# Requires CMake 2.6 or newer (uses the 'function' command)
++#
++# Original Author:
++# 2009-2010 Ryan Pavlik <rpavlik@iastate.edu> <abiryan@ryand.net>
++# http://academic.cleardefinition.com
++# Iowa State University HCI Graduate Program/VRAC
++#
++# Copyright 2009-2012, Iowa State University
++# Copyright 2011-2015, Contributors
++# Distributed under the Boost Software License, Version 1.0.
++# (See accompanying file LICENSE_1_0.txt or copy at
++# http://www.boost.org/LICENSE_1_0.txt)
++# SPDX-License-Identifier: BSL-1.0
++
++set(HEAD_HASH)
++
++file(READ "@HEAD_FILE@" HEAD_CONTENTS LIMIT 1024)
++
++string(STRIP "${HEAD_CONTENTS}" HEAD_CONTENTS)
++if(HEAD_CONTENTS MATCHES "ref")
++	# named branch
++	string(REPLACE "ref: " "" HEAD_REF "${HEAD_CONTENTS}")
++	if(EXISTS "@GIT_DIR@/${HEAD_REF}")
++		configure_file("@GIT_DIR@/${HEAD_REF}" "@GIT_DATA@/head-ref" COPYONLY)
++	else()
++		configure_file("@GIT_DIR@/packed-refs" "@GIT_DATA@/packed-refs" COPYONLY)
++		file(READ "@GIT_DATA@/packed-refs" PACKED_REFS)
++		if(${PACKED_REFS} MATCHES "([0-9a-z]*) ${HEAD_REF}")
++			set(HEAD_HASH "${CMAKE_MATCH_1}")
++		endif()
++	endif()
++else()
++	# detached HEAD
++	configure_file("@GIT_DIR@/HEAD" "@GIT_DATA@/head-ref" COPYONLY)
++endif()
++
++if(NOT HEAD_HASH)
++	file(READ "@GIT_DATA@/head-ref" HEAD_HASH LIMIT 1024)
++	string(STRIP "${HEAD_HASH}" HEAD_HASH)
++endif()
+diff --git a/cmake/nx/NXFunctions.cmake b/cmake/nx/NXFunctions.cmake
+new file mode 100644
+index 00000000..f67b3ebc
+--- /dev/null
++++ b/cmake/nx/NXFunctions.cmake
+@@ -0,0 +1,38 @@
++if(NOT COMMAND nx_generate_nacp)
++    message(FATAL_ERROR "The `nx_generate_nacp` cmake command is not available. Please use an appropriate Nintendo Switch toolchain.")
++endif()
++
++if(NOT COMMAND nx_create_nro)
++    message(FATAL_ERROR "The `nx_create_nro` cmake command is not available. Please use an appropriate Nintendo Switch toolchain.")
++endif()
++
++set(CMAKE_EXECUTABLE_SUFFIX ".elf")
++
++function(reVC_platform_target TARGET)
++    cmake_parse_arguments(RPT "INSTALL" "" "" ${ARGN})
++
++    get_target_property(TARGET_TYPE "${TARGET}" TYPE)
++    if(TARGET_TYPE STREQUAL "EXECUTABLE")
++        nx_generate_nacp(${TARGET}.nacp
++            NAME "${TARGET}"
++            AUTHOR "${${PROJECT}_AUTHOR}"
++            VERSION "1.0.0-${GIT_SHA1}"
++        )
++
++        nx_create_nro(${TARGET}
++            NACP ${TARGET}.nacp
++            ICON "${PROJECT_SOURCE_DIR}/res/images/logo_256.jpg"
++        )
++
++        if(${PROJECT}_INSTALL AND RPT_INSTALL)
++            get_target_property(TARGET_OUTPUT_NAME ${TARGET} OUTPUT_NAME)
++            if(NOT TARGET_OUTPUT_NAME)
++                set(TARGET_OUTPUT_NAME "${TARGET}")
++            endif()
++
++            install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${TARGET_OUTPUT_NAME}.nro"
++                DESTINATION "."
++            )
++        endif()
++    endif()
++endfunction()
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index edd31c0a..f0e232f7 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -2,6 +2,7 @@ find_package(Threads REQUIRED)
+ set(THREADS_PREFER_PTHREAD_FLAG ON)
+ 
+ file(GLOB_RECURSE ${PROJECT}_SOURCES "*.cpp" "*.h" "*.rc")
++list(FILTER ${PROJECT}_SOURCES EXCLUDE REGEX "/skel/ps3/")
+ 
+ function(header_directories RETURN_LIST)
+     file(GLOB_RECURSE ALL_SRCS *.h *.cpp *.c)
+@@ -169,4 +170,4 @@ if(${PROJECT}_INSTALL)
+     endif()
+ endif()
+ 
+-reVC_platform_target(${EXECUTABLE} INSTALL)
++reLCS_platform_target(${EXECUTABLE} INSTALL)
+diff --git a/src/core/ControllerConfig.cpp b/src/core/ControllerConfig.cpp
+index e5c444ab..0a874c73 100644
+--- a/src/core/ControllerConfig.cpp
++++ b/src/core/ControllerConfig.cpp
+@@ -56,7 +56,7 @@ void CControllerConfigManager::MakeControllerActionsBlank()
+ int MapIdToButtonId(int mapId) {
+ 	switch (mapId) {
+ #ifdef LIBRW_SDL2
+-#ifdef REVC_SNES_PAD
++#ifdef RELCS_SNES_PAD
+ 		case SDL_CONTROLLER_BUTTON_B: // Cross
+ 			return 2;
+ 		case SDL_CONTROLLER_BUTTON_A: // Circle
+@@ -101,7 +101,7 @@ int MapIdToButtonId(int mapId) {
+ 		case 16: // Right trigger
+ 			return 6;
+ #else
+-#ifdef REVC_SNES_PAD
++#ifdef RELCS_SNES_PAD
+ 		case GLFW_GAMEPAD_BUTTON_B: // Cross
+ 			return 2;
+ 		case GLFW_GAMEPAD_BUTTON_A: // Circle
+diff --git a/src/skel/sdl2/sdl2.cpp b/src/skel/sdl2/sdl2.cpp
+index ac724b63..60436cfa 100644
+--- a/src/skel/sdl2/sdl2.cpp
++++ b/src/skel/sdl2/sdl2.cpp
+@@ -1382,7 +1382,7 @@ main(int argc, char *argv[])
+ 		int connectedPadButtons = ControlsManager.ms_padButtonsInited;
+ #endif
+ 
+-		int32 gta3set = CFileMgr::OpenFile("gta_vc.set", "r");
++		int32 gta3set = CFileMgr::OpenFile("gta_lcs.set", "r");
+ 
+ 		if ( gta3set )
+ 		{
+@@ -1408,7 +1408,7 @@ main(int argc, char *argv[])
+ 	if (   r == CMemoryCard::ERR_DIRNOENTRY  || r == CMemoryCard::ERR_NOFORMAT
+ 		&& r != CMemoryCard::ERR_OPENNOENTRY && r != CMemoryCard::ERR_NONE )
+ 	{
+-		LoadingScreen(nil, nil, "loadsc0");
++		LoadingScreen(nil, nil, "sceelee");
+ 
+ 		TheText.Unload();
+ 		TheText.Load();
+@@ -1558,11 +1558,11 @@ main(int argc, char *argv[])
+ 						if ( CGame::frenchGame || CGame::germanGame )
+ 							LoadingScreen(NULL, version_name, "loadsc24");
+ 						else
+-							LoadingScreen(NULL, version_name, "loadsc0");
++							LoadingScreen(NULL, version_name, "sceelee");
+ 
+ 						printf("Into TheGame!!!\n");
+ #else
+-						LoadingScreen(nil, nil, "loadsc0");
++						LoadingScreen(nil, nil, "sceelee");
+ #endif
+ 						if ( !CGame::InitialiseOnceAfterRW() )
+ 							RsGlobal.quit = TRUE;
+@@ -1579,7 +1579,7 @@ main(int argc, char *argv[])
+ #ifndef PS2_MENU
+ 					case GS_INIT_FRONTEND:
+ 					{
+-						LoadingScreen(nil, nil, "loadsc0");
++						LoadingScreen(nil, nil, "sceelee");
+ 
+ 						FrontEndMenuManager.m_bGameNotLoaded = true;
+ 
+@@ -1738,7 +1738,7 @@ main(int argc, char *argv[])
+ 			CGame::InitialiseWhenRestarting();
+ 			DMAudio.ChangeMusicMode(MUSICMODE_GAME);
+ 			LoadSplash(GetLevelSplashScreen(CGame::currLevel));
+-			FrontEndMenuManager.m_bWantToLoad = false;
++			//FrontEndMenuManager.m_bWantToLoad = false;
+ 		}
+ 		else
+ 		{
+-- 
+2.56.1
+
+
+From 8a2b4b062be2c51c6a84cac47ea97503a8947ecf Mon Sep 17 00:00:00 2001
+From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 23:05:14 +0800
+Subject: [PATCH 11/11] SDL2: Classic controls and the free camera by default,
+ as on the PS2
+
+With a pad the player turns to where he walks (PlayerControlZelda)
+and the right stick turns the camera, instead of the mouse camera's
+strafing. Both stay in the menu and the ini.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/Cam.cpp      | 4 ++++
+ src/core/Frontend.cpp | 6 +++---
+ 2 files changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/src/core/Cam.cpp b/src/core/Cam.cpp
+index 0750a777..2d9c8e6c 100644
+--- a/src/core/Cam.cpp
++++ b/src/core/Cam.cpp
+@@ -40,7 +40,11 @@ extern float fRangePlayerRadius;
+ extern float fCloseNearClipLimit;
+ 
+ #ifdef FREE_CAM
++#ifdef LIBRW_SDL2
++bool CCamera::bFreeCam = true;	// a pad: the right stick turns the camera, as on the PS2
++#else
+ bool CCamera::bFreeCam = false;
++#endif
+ int nPreviousMode = -1;
+ #endif
+ 
+diff --git a/src/core/Frontend.cpp b/src/core/Frontend.cpp
+index f8e7f813..75b4ae04 100644
+--- a/src/core/Frontend.cpp
++++ b/src/core/Frontend.cpp
+@@ -521,12 +521,12 @@ CMenuManager::CMenuManager()
+ 	DisplayComboButtonErrMsg = false;
+ 	m_PrefsDMA = 1;
+ 	OS_Language = LANG_ENGLISH;
+-#ifdef __PS3__
+-	m_ControlMethod = CONTROL_CLASSIC;	// a pad: the PS2 controls
++#if defined __PS3__ || defined LIBRW_SDL2
++	m_ControlMethod = CONTROL_CLASSIC;	// a pad: the PS2 controls (the player turns to where he walks)
+ #else
+ 	m_ControlMethod = CONTROL_STANDARD;
+ #endif
+-#if defined(PC_PLAYER_CONTROLS) && !defined(__PS3__)
++#if defined(PC_PLAYER_CONTROLS) && !defined(__PS3__) && !defined(LIBRW_SDL2)
+ 	CCamera::m_bUseMouse3rdPerson = true;
+ #else
+ 	CCamera::m_bUseMouse3rdPerson = false;
+-- 
+2.56.1
+

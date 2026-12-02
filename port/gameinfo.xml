@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<gameList>
+  <game>
+    <path>./Grand Theft Auto Liberty City Stories.sh</path>
+    <name>Grand Theft Auto: Liberty City Stories</name>
+    <desc>Liberty City, 1998. Toni Cipriani comes back to town after years away and goes to work for the Leone family, as the city's gangs and politicians fight over it. A prequel to Grand Theft Auto III, originally released for the PSP and the PS2. Played on reLCS, the reverse-engineered source of the game.</desc>
+    <releasedate>20060606T000000</releasedate>
+    <developer>Rockstar Leeds, Rockstar North</developer>
+    <publisher>Rockstar Games</publisher>
+    <genre>Action</genre>
+  </game>
+</gameList>
