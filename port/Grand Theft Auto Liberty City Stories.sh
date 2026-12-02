@@ -35,21 +35,29 @@ $ESUDO chmod 666 /dev/uinput
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 export LD_LIBRARY_PATH="$GAMEDIR/libs:$LD_LIBRARY_PATH"
 
-# Vulkan: pace with vsync instead of the 30 fps limiter, which busy-waits
-FL=$(sed -n 's/^FrameLimiter=//p' reLCS.ini)
-VS=$(sed -n 's/^VSync=//p' reLCS.ini)
-sed -i -e 's/^FrameLimiter=.*/FrameLimiter=0/' -e 's/^VSync=.*/VSync=1/' reLCS.ini
-
-$GPTOKEYB "reLCS_vk" &
-pm_platform_helper "$GAMEDIR/reLCS_vk"
-START=$SECONDS
-./reLCS_vk
-# no usable Vulkan driver: reLCS_vk fails at startup, fall back to OpenGL ES
-if [ $? -ne 0 ] && [ $((SECONDS - START)) -lt 10 ]; then
-  pm_gptokeyb_finish
-  sed -i -e "s/^FrameLimiter=.*/FrameLimiter=$FL/" -e "s/^VSync=.*/VSync=$VS/" reLCS.ini
+run_gles() {
+  # OpenGL ES: the 30 fps limiter, no vsync
+  sed -i -e 's/^FrameLimiter=.*/FrameLimiter=1/' -e 's/^VSync=.*/VSync=0/' reLCS.ini
   $GPTOKEYB "reLCS" &
+  pm_platform_helper "$GAMEDIR/reLCS"
   ./reLCS
+}
+
+# An empty file gtalcs/use_gles runs the OpenGL ES build instead of Vulkan
+if [ -f "$GAMEDIR/use_gles" ]; then
+  run_gles
+else
+  # Vulkan: pace with vsync instead of the 30 fps limiter, which busy-waits
+  sed -i -e 's/^FrameLimiter=.*/FrameLimiter=0/' -e 's/^VSync=.*/VSync=1/' reLCS.ini
+  $GPTOKEYB "reLCS_vk" &
+  pm_platform_helper "$GAMEDIR/reLCS_vk"
+  START=$SECONDS
+  ./reLCS_vk
+  # no usable Vulkan driver: reLCS_vk fails at startup, fall back to OpenGL ES
+  if [ $? -ne 0 ] && [ $((SECONDS - START)) -lt 10 ]; then
+    pm_gptokeyb_finish
+    run_gles
+  fi
 fi
 
 pm_finish
