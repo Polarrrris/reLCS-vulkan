@@ -4,7 +4,7 @@ reLCS (GTA Liberty City Stories, reverse engineered) with SDL2 and the librw Vul
 [librw-vulkan](https://github.com/Polarrrris/librw-vulkan), packaged as a PortMaster port. The game is built
 from [reLCS](https://github.com/Polarrrris/reLCS), which is [reLCS-PS3](https://github.com/stingziz0u/reLCS-PS3)
 (the most complete reLCS, with the fixes of the reStories and Nintendo 3DS ports) brought back to Linux
-and handhelds. Made for the R36S (Mali-G31, dArkOS); still being tested.
+and handhelds. Made for and played on the R36S (Mali-G31, dArkOS).
 
 No game data is included. You need the **PS2** version of the game (USA, SLUS-21423), converted with the
 [reLCS Asset Converter](https://github.com/knackers4/res/releases/download/relcs/reLCSAssetConverter.exe).
@@ -21,7 +21,8 @@ The package:
 - `gtalcs/reLCS_vk` is the Vulkan build, `gtalcs/reLCS` the OpenGL ES build (with `gtalcs/libs`, libglvnd's
   `libOpenGL`).
 - The launcher runs `reLCS_vk` and paces it with vsync (60 fps) instead of the 30 fps limiter. If `reLCS_vk`
-  can't start (no Vulkan driver, or glibc older than 2.38), it falls back to `reLCS`.
+  can't start (no Vulkan driver, or glibc older than 2.38), it falls back to `reLCS`. To always run the
+  OpenGL ES build (30 fps limiter), create an empty file `gtalcs/use_gles`.
 - `gtalcs/reLCS.ini`: 640x480, Classic controls and the free camera (the player turns to where he walks, the
   right stick turns the camera, as on the PS2).
 - `gtalcs/licenses/` holds the licenses of the libraries built into the binaries.
@@ -44,7 +45,7 @@ git checkout c27401a
 # vendor/librw: librw-vulkan with the PS3 port's librw changes
 git rm -rq vendor/librw && rm -rf vendor/librw
 git clone https://github.com/Polarrrris/librw-vulkan.git vendor/librw
-git -C vendor/librw checkout 446acdf && rm -rf vendor/librw/.git
+git -C vendor/librw checkout 45afec7 && rm -rf vendor/librw/.git
 (cd vendor/librw && patch -p1 < /path/to/librw-ps3.patch)
 git add vendor/librw && git commit -m "librw: librw-vulkan + the PS3 port's librw changes"
 git am /path/to/relcs-vulkan.patch
@@ -66,6 +67,9 @@ OpenAL, mpg123, libOpenGL).
   and input from [nosro1/re3](https://github.com/nosro1/re3) `miami-sdl2`, the post effects and screen
   droplets on the Vulkan backend, a CMake build, Classic controls and the free camera by default with SDL2,
   and an error exit when the renderer can't start, so the launcher can fall back.
+
+Saves from v0.1 can't be loaded: they were written in a broken layout. Since v1.0 the game saves its
+native layout, as the 3DS and PS3 ports do; such saves move between PC (x86_64) and the R36S.
 
 ## Known issues
 

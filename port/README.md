@@ -8,7 +8,8 @@ and [Nosro1](https://github.com/nosro1/re3) for the SDL2 port of re3/reVC.
 The game is built from [reLCS](https://github.com/Polarrrris/reLCS). The Vulkan renderer is
 [librw-vulkan](https://github.com/Polarrrris/librw-vulkan). On devices with a Vulkan driver the game uses it
 (`reLCS_vk`), otherwise it falls back to OpenGL ES (`reLCS`). The first launch is slower while shaders and
-textures are cached in `ports/gtalcs/vkcache`.
+textures are cached in `ports/gtalcs/vkcache`. To always run the OpenGL ES build, create an empty file
+`ports/gtalcs/use_gles`.
 
 ## Installation
 
