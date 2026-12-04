@@ -1,7 +1,7 @@
 From 24f471910a727ccd6002ff5becffd859a560610a Mon Sep 17 00:00:00 2001
 From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 22:23:29 +0800
-Subject: [PATCH 01/14] Linux: build the PC (GLFW/GL3) target again
+Subject: [PATCH 01/15] Linux: build the PC (GLFW/GL3) target again
 
 - premake: leave librw's PS3 backend out of non-PS3 builds
 - printHash.sh executable
@@ -183,7 +183,7 @@ index 867a104a..a0fd28cc 100644
 From 9b954be52673d1593e49ccde3a3b6b1fcb226102 Mon Sep 17 00:00:00 2001
 From: Nosro <nosro@tutanota.com>
 Date: Tue, 10 Oct 2023 21:52:22 +0200
-Subject: [PATCH 02/14] Added SDL2 input handlers
+Subject: [PATCH 02/15] Added SDL2 input handlers
 
 (cherry picked from commit 460a4876208bfeb328fedb149555901a4704c575)
 ---
@@ -2383,7 +2383,7 @@ index 00000000..488f40f3
 From 4d2121f4b81681fa0586aaf00fd9bb0a3546ab26 Mon Sep 17 00:00:00 2001
 From: Nosro <nosro@tutanota.com>
 Date: Sat, 29 Jul 2023 21:38:37 +0000
-Subject: [PATCH 03/14] Added settings for analog stick sensitvity/deadzone
+Subject: [PATCH 03/15] Added settings for analog stick sensitvity/deadzone
 
 (cherry picked from commit 044248be9a01e9f50f90e6d28b5fbf8044509b15)
 ---
@@ -2577,7 +2577,7 @@ index 780cc0d4..198b3a1e 100644
 From b2d72bc570dfc6061df3ceccaf22b20065bd5f57 Mon Sep 17 00:00:00 2001
 From: Nosro <nosro@tutanota.com>
 Date: Thu, 12 Oct 2023 15:29:54 +0000
-Subject: [PATCH 04/14] Added an option to select game controller mapping
+Subject: [PATCH 04/15] Added an option to select game controller mapping
 
 (cherry picked from commit 797c76621ca2667a026e7cfd856e7bc9e5fb9be9)
 ---
@@ -2645,7 +2645,7 @@ index 2274fe2e..e5c444ab 100644
 From 9f233fb32e2b5a135d6cc067b9acbf920f77b1d7 Mon Sep 17 00:00:00 2001
 From: Nosro <nosro@tutanota.com>
 Date: Thu, 12 Oct 2023 16:51:39 +0000
-Subject: [PATCH 05/14] Fixed a button handling for-loop
+Subject: [PATCH 05/15] Fixed a button handling for-loop
 
 (cherry picked from commit cd5733ed4e3ea4223bc4d27d3cac9ba214dbdbdb)
 ---
@@ -2677,7 +2677,7 @@ index 87447819..b02c9604 100644
 From 5c65cd54236a12b209bbf446e9a1bf5b9aec1f7b Mon Sep 17 00:00:00 2001
 From: Nosro <nosro@tutanota.com>
 Date: Fri, 13 Oct 2023 20:21:09 +0200
-Subject: [PATCH 06/14] Remap 'back' button to circle
+Subject: [PATCH 06/15] Remap 'back' button to circle
 
 (cherry picked from commit 7a4b8e03143d56d96c27aa49081f4132a7170da9)
 ---
@@ -2706,7 +2706,7 @@ index 0116c717..b7eb81c6 100644
 From da197dbd6d0b5ffb7dc98cf7ee797e8c65112944 Mon Sep 17 00:00:00 2001
 From: Nosro <nosro@tutanota.com>
 Date: Wed, 18 Oct 2023 18:12:17 +0200
-Subject: [PATCH 07/14] Store analog sticks sensitivity/deadzone settings
+Subject: [PATCH 07/15] Store analog sticks sensitivity/deadzone settings
 
 (cherry picked from commit b9f0b23466ab4db76615cc2c761df9013a838184)
 ---
@@ -2737,7 +2737,7 @@ index 0bcfb2b1..35f31604 100644
 From d72cb4cb97049aa0784c5e1bca717f5eaf7cfc55 Mon Sep 17 00:00:00 2001
 From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 21:24:01 +0800
-Subject: [PATCH 08/14] reVC: build with the librw Vulkan backend
+Subject: [PATCH 08/15] reVC: build with the librw Vulkan backend
  (Polarrrris/librw-vulkan)
 
 Extend RW_OPENGL guards in postfx/custompipes to RW_VULKAN and use
@@ -2901,7 +2901,7 @@ index cc86808f..e44823ca 100644
 From 531e547117914b78d1cc978990895783c5c42968 Mon Sep 17 00:00:00 2001
 From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 21:55:46 +0800
-Subject: [PATCH 09/14] sdl2: exit with an error when the renderer can't start
+Subject: [PATCH 09/15] sdl2: exit with an error when the renderer can't start
 
 So a launcher can tell a failed start (e.g. no Vulkan driver) from a normal quit.
 
@@ -2931,7 +2931,7 @@ index 920dbf9a..ac724b63 100644
 From 54c1c6645edca3f859a77913991a7de29bf203a8 Mon Sep 17 00:00:00 2001
 From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 22:28:20 +0800
-Subject: [PATCH 10/14] reLCS: SDL2 skeleton and CMake build
+Subject: [PATCH 10/15] reLCS: SDL2 skeleton and CMake build
 
 - sdl2.cpp: LCS's gta_lcs.set, sceelee loading screen and load flow,
   as in the GLFW skeleton
@@ -3784,7 +3784,7 @@ index ac724b63..60436cfa 100644
 From 8a2b4b062be2c51c6a84cac47ea97503a8947ecf Mon Sep 17 00:00:00 2001
 From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 23:05:14 +0800
-Subject: [PATCH 11/14] SDL2: Classic controls and the free camera by default,
+Subject: [PATCH 11/15] SDL2: Classic controls and the free camera by default,
  as on the PS2
 
 With a pad the player turns to where he walks (PlayerControlZelda)
@@ -3840,7 +3840,7 @@ index f8e7f813..75b4ae04 100644
 From 60124a1ddcbcce02239439ee52efff8fc467f21a Mon Sep 17 00:00:00 2001
 From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
 Date: Thu, 3 Dec 2026 00:18:31 +0800
-Subject: [PATCH 12/14] OpenAL: grow the stereo buffer, don't read past
+Subject: [PATCH 12/15] OpenAL: grow the stereo buffer, don't read past
  NewGameRadioTimers
 
 The 2D mono-to-stereo buffer was sized for VC's ped comments (158000
@@ -3904,7 +3904,7 @@ index 04e7e529..9a997b8a 100644
 From befd6e68191bbaac654397d42e8f44b500a70563 Mon Sep 17 00:00:00 2001
 From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
 Date: Thu, 3 Dec 2026 00:18:31 +0800
-Subject: [PATCH 13/14] Saves: native layout on Linux, as on the 3DS and PS3;
+Subject: [PATCH 13/15] Saves: native layout on Linux, as on the 3DS and PS3;
  resume the saved scripts
 
 - COMPATIBLE_SAVES off: its layout is VC's (50 phones, 8 cranes, 12-byte
@@ -4206,7 +4206,7 @@ index 8c594eb5..659d872f 100644
 From e93892f549d5b0abd0eb3126c6f3e268027b65dc Mon Sep 17 00:00:00 2001
 From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
 Date: Thu, 3 Dec 2026 00:38:39 +0800
-Subject: [PATCH 14/14] SDL2: initialise the joystick subsystem ourselves; log
+Subject: [PATCH 14/15] SDL2: initialise the joystick subsystem ourselves; log
  joysticks
 
 librw's GL3 backend initialises only SDL video (the Vulkan backend also the
@@ -4245,6 +4245,52 @@ index 60436cfa..45f77094 100644
  	if (event == SDL_JOYDEVICEADDED && !IsThisJoystickBlacklisted(jid)) {
  		if (PSGLOBAL(joy1id) == -1) {
  			assert(gamepad1 == nullptr);
+-- 
+2.56.1
+
+From 778d08e4257352b8d243b1f35705ce1a0d835ffd Mon Sep 17 00:00:00 2001
+From: Polarrrris <290598624+Polarrrris@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 13:25:30 +0800
+Subject: [PATCH 15/15] CdStream: fix a lost wakeup that hung the loading screen
+
+CdStreamSync sets bLocked then reads nSectorsToRead; the stream thread
+clears nSectorsToRead then reads bLocked. Without full fences on both
+sides ARM lets each thread miss the other's store: the thread doesn't
+post the semaphore and the game waits forever (stuck on loading).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/CdStreamPosix.cpp | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/CdStreamPosix.cpp b/src/core/CdStreamPosix.cpp
+index bc9129eb..6e1ffcfd 100644
+--- a/src/core/CdStreamPosix.cpp
++++ b/src/core/CdStreamPosix.cpp
+@@ -398,7 +398,12 @@ CdStreamSync(int32 channel)
+ 	if ( pChannel->nSectorsToRead != 0 )
+ 	{
+ 		pChannel->bLocked = true;
+-		while (pChannel->bLocked && pChannel->nSectorsToRead != 0){
++		// The stream thread clears nSectorsToRead and then reads bLocked; we set bLocked and
++		// then read nSectorsToRead. Without full fences on both sides each thread can miss
++		// the other's store (ARM reorders them), the thread doesn't post and we wait forever.
++		__atomic_thread_fence(__ATOMIC_SEQ_CST);
++		while (__atomic_load_n(&pChannel->bLocked, __ATOMIC_ACQUIRE) &&
++		       __atomic_load_n(&pChannel->nSectorsToRead, __ATOMIC_ACQUIRE) != 0){
+ 			sem_wait(pChannel->pDoneSemaphore);
+ 		}
+ 		pChannel->bLocked = false;
+@@ -507,7 +512,8 @@ void *CdStreamThread(void *param)
+ #endif
+ 
+ 		pChannel->nSectorsToRead = 0;
+-		if ( pChannel->bLocked )
++		__atomic_thread_fence(__ATOMIC_SEQ_CST);	// see CdStreamSync
++		if ( __atomic_load_n(&pChannel->bLocked, __ATOMIC_ACQUIRE) )
+ 		{
+ 			pChannel->bLocked = 0;
+ 			sem_post(pChannel->pDoneSemaphore);
 -- 
 2.56.1
 
