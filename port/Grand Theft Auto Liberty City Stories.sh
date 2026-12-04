@@ -47,8 +47,8 @@ run_gles() {
 if [ -f "$GAMEDIR/use_gles" ]; then
   run_gles
 else
-  # Vulkan: pace with vsync instead of the 30 fps limiter, which busy-waits
-  sed -i -e 's/^FrameLimiter=.*/FrameLimiter=0/' -e 's/^VSync=.*/VSync=1/' reLCS.ini
+  # Vulkan: locked to 30 fps (the game's frame limiter) with vsync
+  sed -i -e 's/^FrameLimiter=.*/FrameLimiter=1/' -e 's/^VSync=.*/VSync=1/' reLCS.ini
   $GPTOKEYB "reLCS_vk" &
   pm_platform_helper "$GAMEDIR/reLCS_vk"
   START=$SECONDS

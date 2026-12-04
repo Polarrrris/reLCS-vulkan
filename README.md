@@ -45,7 +45,7 @@ git checkout c27401a
 # vendor/librw: librw-vulkan with the PS3 port's librw changes
 git rm -rq vendor/librw && rm -rf vendor/librw
 git clone https://github.com/Polarrrris/librw-vulkan.git vendor/librw
-git -C vendor/librw checkout 45afec7 && rm -rf vendor/librw/.git
+git -C vendor/librw checkout e204d55 && rm -rf vendor/librw/.git
 (cd vendor/librw && patch -p1 < /path/to/librw-ps3.patch)
 git add vendor/librw && git commit -m "librw: librw-vulkan + the PS3 port's librw changes"
 git am /path/to/relcs-vulkan.patch
